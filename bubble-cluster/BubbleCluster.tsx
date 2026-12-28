@@ -14,7 +14,7 @@ type Props = BubbleOptions & {
 
 export function BubbleCluster({
   items, ref, className, style, onSelect,
-  color, background, fill, logoSize, shine,
+  color, background, textColor, fill, logoSize, shine,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const bubbles = useRef<Bubbles | null>(null);
@@ -26,7 +26,7 @@ export function BubbleCluster({
 
   useEffect(() => {
     const scene = createBubbles(root.current!, items, {
-      background, fill, logoSize, shine,
+      background, textColor, fill, logoSize, shine,
       color: latestColor.current,
       onSelect: (id) => select.current?.(id),
     });
@@ -35,7 +35,7 @@ export function BubbleCluster({
       bubbles.current = null;
       scene.dispose();
     };
-  }, [items, background, fill, logoSize, shine]);
+  }, [items, background, textColor, fill, logoSize, shine]);
 
   // Colour changes apply live, so the bubbles keep their sizes and places.
   useEffect(() => {

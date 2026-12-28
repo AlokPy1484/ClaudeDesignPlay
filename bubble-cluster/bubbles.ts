@@ -1,10 +1,12 @@
 import { bakeGradient, defaultColor, hexToRgb, type BubbleColor } from "./color";
-import { FRAGMENT, VERTEX } from "./shader";
+import { BACKDROP_FRAGMENT, BACKDROP_VERTEX, FRAGMENT, VERTEX } from "./shader";
+import { drawWords } from "./words";
 
 export type BubbleItem = {
   id: string;
-  /** Not drawn. Used as the accessible name of the bubble. */
-  label: string;
+  /** Shown behind the bubbles while this one is hovered, focused or tapped. */
+  title: string;
+  subtitle?: string;
   /** Image URL. A square SVG with a transparent background looks best. */
   logo: string;
   /** 6-digit hex, the logo's own colour. Lights the bubble from inside, see `color.glow`. */
@@ -13,6 +15,8 @@ export type BubbleItem = {
 
 export type BubbleOptions = {
   background?: string;
+  /** Colour of the title behind the bubbles. The subtitle is a fainter version of it. */
+  textColor?: string;
   /** How much of the area the bubbles fill, 0 to about 0.5. */
   fill?: number;
   /** Logo half-width as a fraction of the bubble's radius. */
@@ -36,14 +40,16 @@ type Body = {
   r: number; vr: number; target: number; weight: number;
   // Squash: direction and amount in one vector, on a spring so it jiggles.
   qx: number; qy: number; wx: number; wy: number;
-  hover: number; over: boolean; seed: number;
+  hover: number; seed: number;
+  // The logo's pop, on its own spring, and how far the bubble has stepped back.
+  pop: number; wp: number; dim: number;
   tint: [number, number, number];
   button: HTMLButtonElement;
 };
 
 const LOGO_PX = 512;
 const STEP = 1 / 120;
-const STRIDE = 14;
+const STRIDE = 16;
 
 const MODES = { rainbow: 0, gradient: 1, single: 2, logo: 2 };
 
@@ -60,11 +66,11 @@ function randomWeights(count: number) {
   return weights;
 }
 
-function createProgram(gl: WebGL2RenderingContext) {
+function createProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const program = gl.createProgram()!;
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
@@ -80,7 +86,7 @@ function createProgram(gl: WebGL2RenderingContext) {
 
 /** Fills `root` (which needs a size and position: relative) with bubbles. */
 export function createBubbles(root: HTMLElement, items: BubbleItem[], options: BubbleOptions = {}): Bubbles {
-  const { background = "#0b0b0c", fill = 0.44, logoSize = 0.42, shine = 1, onSelect } = options;
+  const { background = "#0b0b0c", textColor = "#f2f2f2", fill = 0.44, logoSize = 0.42, shine = 1, onSelect } = options;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const abort = new AbortController();
   const { signal } = abort;
@@ -88,7 +94,11 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
-  root.append(canvas);
+  // The words are drawn here, then used as a texture so the bubbles can bend them.
+  const words = document.createElement("canvas");
+  words.setAttribute("aria-hidden", "true");
+  words.style.cssText = canvas.style.cssText;
+  root.append(words, canvas);
 
   let width = 0;
   let height = 0;
@@ -101,6 +111,9 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   let placed = false;
   const light = { x: 0, y: 0, tx: 0, ty: 0 };
   const pointer = { x: 0, y: 0, inside: false };
+  let active: Body | null = null; // the bubble being hovered, focused or tapped
+  let shown: Body | null = null; // the one whose words are drawn
+  let reveal = 0;
   let held: { body: Body; dx: number; dy: number; moved: number } | null = null;
 
   const weights = randomWeights(items.length);
@@ -108,14 +121,15 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     // A real button over each bubble gives clicks, focus and screen readers for free.
     const button = document.createElement("button");
     button.type = "button";
-    button.setAttribute("aria-label", item.label);
+    button.setAttribute("aria-label", item.title);
+    if (item.subtitle) button.setAttribute("aria-description", item.subtitle);
     button.style.cssText =
       "position:absolute;left:0;top:0;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent";
     root.append(button);
 
     const body: Body = {
       x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, target: 0, weight: weights[i],
-      qx: 0, qy: 0, wx: 0, wy: 0, hover: 0, over: false, seed: Math.random(),
+      qx: 0, qy: 0, wx: 0, wy: 0, hover: 0, pop: 0, wp: 0, dim: 0, seed: Math.random(),
       tint: hexToRgb(item.tint), button,
     };
     const poke = () => {
@@ -123,16 +137,19 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       body.wx += Math.cos(angle) * 2.6;
       body.wy += Math.sin(angle) * 2.6;
     };
-    button.addEventListener("pointerenter", () => (body.over = true), { signal });
-    button.addEventListener("pointerleave", () => (body.over = false), { signal });
-    button.addEventListener("focus", () => (body.over = button.matches(":focus-visible")), { signal });
-    button.addEventListener("blur", () => (body.over = false), { signal });
+    const leave = () => { if (active === body) active = null; wake(); };
+    button.addEventListener("pointerenter", () => { if (!held) active = body; wake(); }, { signal });
+    // A finger has no hover, so after a tap the bubble stays active until the next tap.
+    button.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") leave(); }, { signal });
+    button.addEventListener("focus", () => { if (button.matches(":focus-visible")) active = body; wake(); }, { signal });
+    button.addEventListener("blur", leave, { signal });
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       const box = root.getBoundingClientRect();
       button.setPointerCapture(event.pointerId);
       button.style.cursor = "grabbing";
       Object.assign(pointer, { x: event.clientX - box.left, y: event.clientY - box.top });
+      active = body;
       held = { body, dx: body.x - pointer.x, dy: body.y - pointer.y, moved: 0 };
       wake();
     }, { signal });
@@ -173,15 +190,25 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const pullY = 5 * Math.min(1, aspect);
 
     for (const b of bodies) {
-      b.vr += ((b.target * (1 + b.hover * 0.05) - b.r) * 90 - b.vr * 13) * dt;
+      b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
       b.r = Math.max(0, b.r + b.vr * dt);
-      b.hover += ((b.over || held?.body === b ? 1 : 0) - b.hover) * Math.min(1, dt * 9);
+      const on = active === b ? 1 : 0;
+      b.hover += (on - b.hover) * Math.min(1, dt * 9);
+      b.dim += ((active && !on ? 1 : 0) - b.dim) * Math.min(1, dt * 9);
+      // Loose enough to overshoot, which is what makes it a pop.
+      b.wp += ((on - b.pop) * 420 - b.wp * (still.matches ? 41 : 15)) * dt;
+      b.pop += b.wp * dt;
 
       let ax = (width / 2 - b.x) * pullX;
       let ay = (height / 2 - b.y) * pullY;
       if (!still.matches) {
         ax += Math.sin(clock * 0.5 + b.seed * 50) * 26;
         ay += Math.cos(clock * 0.43 + b.seed * 90) * 26;
+      }
+      if (on) {
+        // Holds still while you read, instead of drifting out from under the cursor.
+        ax = -b.vx * 8;
+        ay = -b.vy * 8;
       }
       if (held?.body === b) {
         ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
@@ -214,8 +241,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         if (overlap <= 0) continue;
         const nx = dx / dist;
         const ny = dy / dist;
-        const ma = held?.body === a ? 1e9 : a.r * a.r + 1;
-        const mb = held?.body === b ? 1e9 : b.r * b.r + 1;
+        const ma = active === a ? 1e9 : a.r * a.r + 1;
+        const mb = active === b ? 1e9 : b.r * b.r + 1;
         const share = mb / (ma + mb);
         a.x -= nx * overlap * share * 0.5;
         a.y -= ny * overlap * share * 0.5;
@@ -264,33 +291,43 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   const data = new Float32Array(bodies.length * STRIDE);
   let gl: WebGL2RenderingContext | null = null;
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
+  let page: { program: WebGLProgram; reveal: WebGLUniformLocation | null } | null = null;
+  let main: WebGLProgram | null = null;
   const images: (HTMLImageElement | null)[] = items.map(() => null);
 
   function setup() {
     gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-    const program = gl && !gl.isContextLost() ? createProgram(gl) : null;
-    if (!gl || !program) {
+    const program = gl && !gl.isContextLost() ? createProgram(gl, VERTEX, FRAGMENT) : null;
+    const behind = gl && program ? createProgram(gl, BACKDROP_VERTEX, BACKDROP_FRAGMENT) : null;
+    if (!gl || !program || !behind) {
       gl = null;
       flat(true);
       return;
     }
     flat(false);
+    const base = hexToRgb(background);
+    gl.useProgram(behind);
+    gl.uniform1i(gl.getUniformLocation(behind, "words"), 2);
+    gl.uniform3f(gl.getUniformLocation(behind, "backdrop"), ...base);
+    page = { program: behind, reveal: gl.getUniformLocation(behind, "reveal") };
+    main = program;
     gl.useProgram(program);
     uniforms = Object.fromEntries(
       [
         "view", "light", "shine", "logoSize", "logos", "gradient", "flow", "mode", "amount", "strength", "spread",
         "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast",
+        "words", "backdrop", "reveal", "density",
       ].map((n) => [n, gl!.getUniformLocation(program, n)]),
     );
     gl.uniform1f(uniforms.shine, shine);
     gl.uniform1f(uniforms.logoSize, logoSize);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(...hexToRgb(background), 1);
+    gl.uniform3f(uniforms.backdrop, ...base);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-    [[4, 0], [4, 4], [3, 8], [3, 11]].forEach(([count, offset], i) => {
+    [[4, 0], [4, 4], [3, 8], [3, 11], [2, 14]].forEach(([count, offset], i) => {
       gl!.enableVertexAttribArray(i);
       gl!.vertexAttribPointer(i, count, gl!.FLOAT, false, STRIDE * 4, offset * 4);
       gl!.vertexAttribDivisor(i, 1);
@@ -311,7 +348,15 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+
+    gl.uniform1i(uniforms.words, 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.activeTexture(gl.TEXTURE0);
+    uploadWords();
     applyColor();
   }
 
@@ -334,6 +379,30 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     gl.uniform2f(uniforms.direction, Math.sin(angle), Math.cos(angle));
   }
 
+  function uploadWords() {
+    if (!gl || !words.width) return;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  function write(body: Body) {
+    shown = body;
+    drawWords(words, items[bodies.indexOf(body)], {
+      width, height, density: words.width / width, color: textColor,
+      font: getComputedStyle(root).fontFamily, avoid: body,
+    });
+    uploadWords();
+  }
+
+  /** Fades the old words out before the new ones come in. */
+  function turnPage(dt: number) {
+    if (active && active !== shown && reveal < 0.02) write(active);
+    const goal = active && active === shown ? 1 : 0;
+    const change = Math.min(1, dt * (goal ? 9 : 16));
+    reveal += (goal - reveal) * (still.matches ? 1 : change);
+  }
+
   function upload(image: HTMLImageElement, layer: number) {
     if (!gl) return;
     const tile = document.createElement("canvas");
@@ -353,6 +422,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   function flat(on: boolean) {
     canvas.hidden = on;
     canvas.style.display = on ? "none" : "block";
+    words.style.display = on ? "block" : "none";
     if (on) root.style.background = background;
     bodies.forEach((b, i) => {
       b.button.style.background = on
@@ -366,13 +436,19 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       const light = color.glow === "off" ? 0 : color.glowAmount;
       const glow = (color.glow === "custom" ? glowing : b.tint).map((v) => v * light);
       const paint = color.mode === "logo" ? b.tint : single;
-      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint], i * STRIDE);
+      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop, b.dim], i * STRIDE);
       b.button.style.width = b.button.style.height = `${b.r * 2}px`;
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
-    if (!gl) return;
+    words.style.opacity = String(reveal);
+    if (!gl || !page) return;
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(page.program);
+    gl.uniform1f(page.reveal, reveal);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.useProgram(main);
+    gl.uniform1f(uniforms.reveal, reveal);
+    gl.uniform1f(uniforms.density, canvas.width / width);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
     gl.uniform2f(uniforms.view, width, height);
     gl.uniform1f(uniforms.flow, flow);
@@ -386,6 +462,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
     for (owed += dt; owed >= STEP; owed -= STEP) step(STEP);
+    turnPage(dt);
     if (!still.matches) {
       clock += dt;
       flow += dt * color.speed;
@@ -397,7 +474,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const busy = !still.matches || held || bodies.some((b) =>
       Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.vr) > 1 ||
       Math.abs(b.wx) + Math.abs(b.wy) > 0.01 ||
-      Math.abs((b.over ? 1 : 0) - b.hover) > 0.01);
+      Math.abs((active === b ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
+      Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || reveal !== (active ? 1 : 0);
     if (busy && onScreen) raf = requestAnimationFrame(tick);
   }
   function wake() {
@@ -416,6 +494,11 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     Object.assign(pointer, { x, y, inside: true });
     light.tx = (x / width) * 2 - 1;
     light.ty = 1 - (y / height) * 2;
+    wake();
+  }, { signal });
+  // Tapping the empty space puts the words away.
+  root.addEventListener("pointerdown", (event) => {
+    if (!(event.target as Element).closest("button")) active = null;
     wake();
   }, { signal });
   root.addEventListener("pointerleave", () => { light.tx = light.ty = 0; }, { signal });
@@ -455,9 +538,13 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
+    words.width = canvas.width; // also wipes it
+    words.height = canvas.height;
     size();
     if (!placed) { scatter(); placed = true; }
     if (still.matches) settle();
+    if (shown) write(shown);
+    else uploadWords();
     draw();
     wake();
   });
@@ -489,6 +576,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       visible.disconnect();
       gl?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
+      words.remove();
       for (const b of bodies) b.button.remove();
     },
   };

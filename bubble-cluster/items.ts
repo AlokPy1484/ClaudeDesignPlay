@@ -14,11 +14,39 @@ const accord = svg(225, `<g fill="none" stroke="#7f9df0" stroke-width="13"><path
 const check = svg(100, `<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4fe06a"/><stop offset=".4" stop-color="#0cc41c"/><stop offset="1" stop-color="#04a80f"/></linearGradient></defs><rect x="4" y="4" width="92" height="92" rx="22" fill="url(#g)"/><path fill="#fff" d="M18 47h14l14 20 26-46h14L46 87z"/>`);
 
 export const items: BubbleItem[] = [
-  { id: "pr-brief", label: "PR Brief hackathon project plan", logo: github, tint: "#8fa3c8" },
-  { id: "content-brain", label: "Content Brain — Notion + Dot", logo: notion, tint: "#b9b2a6" },
-  { id: "design-rush", label: "Design Rush 2027 project preparation", logo: unstop, tint: "#2f7fe0" },
-  { id: "priorities", label: "EmbeddedChat and Accord Project priorities", logo: check, tint: "#1fd640" },
-  { id: "accord-meetings", label: "Accord Project weekly meeting reminders", logo: accord, tint: "#5b7cf0" },
-  { id: "research-briefings", label: "Rocket.Chat and EmbeddedChat research briefings", logo: rocket, tint: "#ff3d5a" },
-  { id: "openmrs-vitals", label: "OpenMRS Vitals PR review", logo: github, tint: "#9a86d8" },
+  {
+    id: "pr-brief", logo: github, tint: "#8fa3c8",
+    title: "PR Brief hackathon project plan",
+    subtitle: "Saved and verified the six editable design boards in PR Brief.pen on Alok’s Mac.",
+  },
+  {
+    id: "content-brain", logo: notion, tint: "#b9b2a6",
+    title: "Content Brain — Notion + Dot",
+    subtitle: "Dec 28, 11 AM IST: first posting reminder sent; no Ready items, suggested critical-thinking draft.",
+  },
+  {
+    id: "design-rush", logo: unstop, tint: "#2f7fe0",
+    title: "Design Rush 2027 project preparation",
+    subtitle: "Checked Dec 28, 9 AM IST: no new problem statements; live timeline unchanged.",
+  },
+  {
+    id: "priorities", logo: check, tint: "#1fd640",
+    title: "EmbeddedChat and Accord Project priorities",
+    subtitle: "Completed both Dec 25 reminder schedules. Research briefs and calendar meetings delivered; both user tasks remain open pending confirmation.",
+  },
+  {
+    id: "accord-meetings", logo: accord, tint: "#5b7cf0",
+    title: "Accord Project weekly meeting reminders",
+    subtitle: "Four Google Calendar entries verified; quiet cancellation or time-change checks scheduled through Jan 20.",
+  },
+  {
+    id: "research-briefings", logo: rocket, tint: "#ff3d5a",
+    title: "Rocket.Chat and EmbeddedChat research briefings",
+    subtitle: "Both source-linked PDF briefings delivered: EmbeddedChat contributor guide and Rocket.Chat product overview.",
+  },
+  {
+    id: "openmrs-vitals", logo: github, tint: "#9a86d8",
+    title: "OpenMRS Vitals PR review",
+    subtitle: "Two contributors report successful tests; scope clarification drafted for latest review.",
+  },
 ];

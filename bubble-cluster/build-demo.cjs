@@ -1,12 +1,12 @@
 // Rebuilds demo.html from the source files: npm i -g typescript, then node build-demo.cjs
 const fs=require('fs'),ts=require('typescript');
 const D=__dirname+'/';
-const js=['shader','color','bubbles','items','color-panel'].map(f=>`// ---- ${f}.ts ----\n{{${f}}}`.replace(`{{${f}}}`,()=>{let o=ts.transpileModule(fs.readFileSync(D+f+'.ts','utf8'),{compilerOptions:{target:'ES2022',module:'ESNext'}}).outputText.replace(/^import .*\n/gm,'').replace(/^export \{\};?\n/gm,'').replace(/^export /gm,'');return f=='color-panel'?o.replace(/\bMODES\b/g,'MODE_OPTIONS'):o})).join('\n');
+const js=['shader','color','words','bubbles','items','color-panel'].map(f=>`// ---- ${f}.ts ----\n{{${f}}}`.replace(`{{${f}}}`,()=>{let o=ts.transpileModule(fs.readFileSync(D+f+'.ts','utf8'),{compilerOptions:{target:'ES2022',module:'ESNext'}}).outputText.replace(/^import .*\n/gm,'').replace(/^export \{\};?\n/gm,'').replace(/^export /gm,'');return f=='color-panel'?o.replace(/\bMODES\b/g,'MODE_OPTIONS'):o})).join('\n');
 fs.writeFileSync(D+'demo.html',`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bubble cluster</title>
-<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre, beside a color control panel. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
+<title>Bubble cluster, functional</title>
+<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while its title and subtitle appear behind the bubbles, beside a color control panel. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
 <style>
 body{margin:0;background:#0b0b0c}
 ${fs.readFileSync(D+'playground.css','utf8')}</style></head><body>

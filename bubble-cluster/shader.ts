@@ -4,11 +4,13 @@ export const VERTEX = `#version 300 es
 layout(location=0) in vec4 body;   // centre x, y and radius in css px, logo layer
 layout(location=1) in vec4 motion; // squash vector x, y, hover 0-1, random seed
 layout(location=2) in vec3 tint;   // light inside the bubble
+layout(location=4) in vec2 state;  // logo pop (springs past 1), and 0-1 for stepping back
 layout(location=3) in vec3 paint;  // film colour, for the single and logo modes
 uniform vec2 view;
 out vec2 disc;
 out float radius;
-flat out vec4 info; // layer, hover, seed, unused
+flat out vec4 info; // layer, hover, seed, step back
+flat out float pop;
 flat out vec3 glow;
 flat out vec3 ink;
 void main(){
@@ -21,15 +23,39 @@ void main(){
   gl_Position.y *= -1.0;
   disc.y *= -1.0; // y points up from here on
   radius = body.z;
-  info = vec4(body.w, motion.z, motion.w, 0.0);
+  info = vec4(body.w, motion.z, motion.w, state.y);
+  pop = state.x;
   glow = tint;
   ink = paint;
+}`;
+
+/** The page behind the bubbles: a plain colour and the words of the active bubble. */
+export const BACKDROP_VERTEX = `#version 300 es
+void main(){
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+export const BACKDROP_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D words;
+uniform vec3 backdrop;
+uniform float reveal;
+out vec4 color;
+void main(){
+  vec2 uv = gl_FragCoord.xy / vec2(textureSize(words, 0));
+  vec4 ink = texture(words, vec2(uv.x, 1.0 - uv.y)) * reveal;
+  color = vec4(backdrop * (1.0 - ink.a) + ink.rgb, 1.0);
 }`;
 
 export const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray logos;
+uniform sampler2D words;    // the text behind the bubbles, as large as the canvas
+uniform vec3 backdrop;
+uniform float reveal;       // how visible that text is
+uniform float density;      // device px per css px
 uniform sampler2D gradient; // your colours, wraps around
 uniform float flow;         // grows with time, moves the swirls
 uniform vec2 light;       // pointer position, -1 to 1, nudges the lights
@@ -50,6 +76,7 @@ uniform float logoSize;
 in vec2 disc;
 in float radius;
 flat in vec4 info;
+flat in float pop;
 flat in vec3 glow;
 flat in vec3 ink;
 out vec4 color;
@@ -111,6 +138,21 @@ vec3 film(vec3 n, float seed){
   return c * mix(1.0, 0.5 - 0.5 * cos(6.28319 * band), contrast);
 }
 
+// What you see through the bubble. The wall bends it more towards the rim, and
+// splits the colours a little there. A bubble that has stepped back doesn't bend it at
+// all, so the words stay readable.
+vec3 through(float r){
+  vec2 size = vec2(textureSize(words, 0));
+  vec2 bend = disc * radius * density * (0.42 * pow(r, 5.0) - 0.05) * (1.0 - info.w);
+  vec3 c = backdrop;
+  for (int i = 0; i < 3; i++) {
+    vec2 uv = (gl_FragCoord.xy + bend * (0.94 + 0.06 * float(i))) / size;
+    vec4 ink = textureLod(words, vec2(uv.x, 1.0 - uv.y), 0.0) * reveal;
+    c[i] = backdrop[i] * (1.0 - ink.a) + ink[i];
+  }
+  return c;
+}
+
 void main(){
   float r = length(disc);
   float px = fwidth(r);
@@ -148,7 +190,9 @@ void main(){
 
   // The logo floats at the centre and is bent a little by the curved wall.
   vec2 uv = disc * (1.0 + 0.16 * r * r) - light * vec2(0.018, 0.018);
-  uv = uv / (logoSize * (1.0 + info.y * 0.07)) * vec2(0.5, -0.5) + 0.5;
+  uv = uv / (logoSize * (1.0 + pop * 0.34)) * vec2(0.5, -0.5) + 0.5;
+  // Popped, it floats above the glass and drops a soft shadow (a blurry mip level).
+  float shade = textureLod(logos, vec3(uv - vec2(0.03, 0.07) * pop, info.x), 4.5).a * clamp(pop, 0.0, 1.0);
   // Mip level comes from the smooth coordinate, before the bounds check.
   vec2 gx = dFdx(uv), gy = dFdy(uv);
   vec4 logo = vec4(0.0);
@@ -164,8 +208,13 @@ void main(){
     lit = shell / peak * (1.0 - exp(-peak * 1.35));
   }
   lit = 1.0 - (1.0 - lit) * exp(-glint * 1.35); // the highlight goes on top and can reach white
-  vec3 c = lit + logo.rgb * (1.0 - lit * 0.75);
+  lit *= 1.0 - 0.6 * shade;
+  float lift = clamp(pop, 0.0, 1.0);
+  vec3 c = mix(lit, lit * (1.0 - logo.a), lift) + logo.rgb * (1.0 - lit * 0.75 * (1.0 - lift));
   // A grain too fine to see, which stops dark gradients from banding.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-  color = vec4(c, max(logo.a, body)) * edge;
+  vec3 world = through(r);
+  c += world * (1.0 - max(logo.a, body)) * (1.0 - 0.35 * shade);
+  // While another bubble is active this one fades back, so the words can be read.
+  color = vec4(mix(c, world, 0.84 * info.w), 1.0) * edge;
 }`;
