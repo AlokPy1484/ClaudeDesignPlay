@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bubble cluster</title>
+<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre, beside a color control panel. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
+<style>
+body{margin:0;background:#0b0b0c}
+.playground{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
+.playground *{box-sizing:border-box}
+.playground [hidden]{display:none!important}
+.playground .stage{position:relative;overflow:hidden;min-height:0}
+.playground .bubbles{position:absolute;inset:0;overflow:hidden}
+.playground .bubbles button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.playground .shuffle{position:absolute;right:16px;bottom:16px}
+.panel{overflow-y:auto;padding:20px;background:#161618}
+.panel h1{margin:0 0 14px;font-size:20px;line-height:1.2}
+.panel h2{margin:26px 0 10px;font-size:15px}
+.panel button,.playground .shuffle{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#2a2a2e;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.panel button:hover,.playground .shuffle:hover{background:#3a3a40}
+.panel button[aria-pressed=true]{background:#ededed;color:#111}
+.panel button:disabled{opacity:.35;cursor:default}
+.panel :focus-visible,.playground .shuffle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.panel .presets,.panel .actions{display:flex;flex-wrap:wrap;gap:8px}
+.panel .actions{margin-top:12px}
+.panel>.actions{margin-top:26px}
+.panel .choice{display:flex;padding:3px;border-radius:12px;background:#242427}
+.panel .choice label{flex:1 1 auto;position:relative;cursor:pointer}
+.panel .choice input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.panel .choice span{display:grid;place-items:center;min-height:34px;padding:0 6px;border-radius:9px;font-size:13px;white-space:nowrap}
+.panel .choice :checked+span{background:#ededed;color:#111}
+.panel .choice :focus-visible+span{outline:2px solid #fff;outline-offset:2px}
+.panel .bar{height:28px;margin-top:14px;border-radius:8px}
+.panel .color{display:flex;align-items:center;gap:10px;margin-top:10px}
+.panel input[type=color]{flex:none;width:44px;height:36px;padding:0;border:0;border-radius:8px;background:none;cursor:pointer}
+.panel input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.panel input[type=color]::-webkit-color-swatch{border:1px solid #fff3;border-radius:8px}
+.panel input[type=text]{flex:none;width:92px;height:36px;padding:0 10px;border:1px solid #3a3a40;border-radius:8px;background:#0f0f11;color:inherit;font:14px ui-monospace,Menlo,monospace}
+.panel input[aria-invalid=true]{border-color:#ff6b6b}
+.panel input[type=range]{width:100%;min-width:0;height:28px;margin:0;accent-color:#ededed;cursor:pointer}
+.panel .remove{flex:none;width:36px;padding:0;font-size:18px}
+.panel .row{display:grid;grid-template-columns:1fr auto;margin-bottom:12px}
+.panel .row output{font-variant-numeric:tabular-nums;color:#b4b4ba}
+.panel .row input,.panel .row p{grid-column:1/-1}
+.panel .row p{margin:0;font-size:13px;color:#9a9aa2}
+.panel textarea{width:100%;margin-top:12px;padding:10px;border:1px solid #3a3a40;border-radius:8px;background:#0f0f11;color:inherit;font:13px/1.4 ui-monospace,Menlo,monospace}
+@media(max-width:760px){
+  .playground{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,46fr) minmax(0,54fr)}
+  .panel{border-radius:20px 20px 0 0}
+  .panel button,.playground .shuffle{min-height:44px;border-radius:22px}
+  .panel .remove{width:44px}
+  .panel .choice span{min-height:42px}
+  .panel input[type=text],.panel textarea{font-size:16px}
+}
+</style></head><body>
+<main class="playground">
+<div class="stage"><div class="bubbles" id="bubbles"></div><button class="shuffle" id="shuffle" type="button">Shuffle sizes</button></div>
+<aside class="panel" id="panel" aria-label="Color controls"></aside>
+</main>
+<script>
+{
+// ---- shader.ts ----
+/** One quad per bubble, drawn with instancing. All the "3D" happens in the fragment shader. */
+const VERTEX = `#version 300 es
+layout(location=0) in vec4 body;   // centre x, y and radius in css px, logo layer
+layout(location=1) in vec4 motion; // squash vector x, y, hover 0-1, random seed
+layout(location=2) in vec3 tint;   // light inside the bubble
+layout(location=3) in vec3 paint;  // film colour, for the single and logo modes
+uniform vec2 view;
+out vec2 disc;
+out float radius;
+flat out vec4 info; // layer, hover, seed, unused
+flat out vec3 glow;
+flat out vec3 ink;
+void main(){
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  disc = corner * 1.05; // a little room for the soft edge
+  // Stretch along one axis and shrink along the other, so the volume looks constant.
+  vec2 q = motion.xy;
+  vec2 p = mat2(1.0 + q.x, q.y, q.y, 1.0 - q.x) * disc * body.z + body.xy;
+  gl_Position = vec4(p / view * 2.0 - 1.0, 0.0, 1.0);
+  gl_Position.y *= -1.0;
+  disc.y *= -1.0; // y points up from here on
+  radius = body.z;
+  info = vec4(body.w, motion.z, motion.w, 0.0);
+  glow = tint;
+  ink = paint;
+}`;
+const FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform sampler2DArray logos;
+uniform sampler2D gradient; // your colours, wraps around
+uniform float flow;         // grows with time, moves the swirls
+uniform vec2 light;       // pointer position, -1 to 1, nudges the lights
+uniform int mode;           // 0 rainbow, 1 gradient, 2 one colour per bubble
+uniform float amount;
+uniform float strength;
+uniform float spread;
+uniform float middle;
+uniform float saturation;
+uniform float bands;
+uniform vec2 direction;     // which way the colours run
+uniform float swirl;
+uniform float shift;
+uniform float variation;
+uniform float contrast;
+uniform float shine;
+uniform float logoSize;
+in vec2 disc;
+in float radius;
+flat in vec4 info;
+flat in vec3 glow;
+flat in vec3 ink;
+out vec4 color;
+
+// A soft rectangular studio light hanging in direction l.
+float softbox(vec3 v, vec3 l, vec2 size, float blur){
+  float facing = dot(v, l);
+  if (facing <= 0.0) return 0.0;
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), l));
+  vec2 p = vec2(dot(v, side), dot(v, cross(l, side))) / facing;
+  vec2 d = abs(p) - size + 0.12;
+  float box = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.12;
+  return 1.0 - smoothstep(-blur, blur, box);
+}
+
+// The room the bubble reflects: dark walls, a little brighter above.
+vec3 room(vec3 v){
+  return mix(vec3(0.05, 0.06, 0.10), vec3(0.42, 0.48, 0.62), smoothstep(-0.7, 1.0, v.y));
+}
+
+// Its lights: a big one top left and a strip on the right. They sit slightly behind
+// the bubble, which puts their reflections near the rim and clear of the logo.
+vec3 lamps(vec3 v){
+  vec3 key = normalize(vec3(-0.66 + light.x * 0.22, 0.74 + light.y * 0.22, -0.06));
+  vec3 strip = normalize(vec3(0.95 + light.x * 0.15, -0.16 + light.y * 0.2, -0.22));
+  vec3 c = vec3(0.0);
+  c += vec3(1.0, 0.98, 0.95) * 11.0 * softbox(v, key, vec2(0.42, 0.30), 0.05);
+  c += vec3(0.75, 0.86, 1.0) * 3.5 * softbox(v, strip, vec2(0.16, 0.75), 0.10);
+  return c;
+}
+
+// Turns a colour around the grey axis. 1 is a full circle.
+vec3 turn(vec3 c, float by){
+  float a = by * 6.28319;
+  vec3 axis = vec3(0.57735);
+  return c * cos(a) + cross(axis, c) * sin(a) + axis * dot(axis, c) * (1.0 - cos(a));
+}
+
+// Soap film colour: light bouncing off the two faces of a thin wall interferes,
+// and which wavelengths survive depends on the wall's thickness and the angle.
+// The other modes keep the same moving bands and only swap the colours.
+vec3 film(vec3 n, float seed){
+  float t = flow + seed * 40.0;
+  vec3 p = n * 2.1 + seed * 9.0;
+  p += 0.7 * sin(p.yzx * 1.3 + vec3(t, t * 0.8, -t * 0.6));
+  p += 0.4 * sin(p.zxy * 2.1 - vec3(t * 0.7, t, t * 0.5));
+  float wave = sin(p.x + p.y) * 0.5 + sin(p.y * 1.4 - p.z) * 0.5;
+  // In nm. Gravity makes a real film thin at the top.
+  float thickness = 410.0 + bands * (wave * 240.0 * swirl - 150.0 * dot(n.xy, direction));
+  float bent = sqrt(1.0 - (1.0 - n.z * n.z) / 1.77);
+  float path = 2.0 * 1.33 * thickness * bent;
+  float slide = shift + (seed - 0.5) * variation;
+  if (mode == 0) {
+    vec3 wavelength = vec3(650.0, 532.0, 450.0); // red, green, blue
+    return max(vec3(0.0), turn(0.5 - 0.5 * cos(6.28319 * path / wavelength), slide));
+  }
+  float band = path / 532.0;
+  vec3 c = mode == 1 ? textureLod(gradient, vec2(band + slide, 0.5), 0.0).rgb : ink;
+  return c * mix(1.0, 0.5 - 0.5 * cos(6.28319 * band), contrast);
+}
+
+void main(){
+  float r = length(disc);
+  float px = fwidth(r);
+  float edge = 1.0 - smoothstep(1.0 - px * 1.5, 1.0, r);
+  if (edge <= 0.0) discard;
+
+  // The flat disc becomes a sphere: this is the surface direction at this pixel.
+  float z = sqrt(max(0.0, 1.0 - r * r));
+  vec3 n = vec3(disc, z);
+  float rim = pow(1.0 - z, 2.6);
+  float mirror = 0.055 + 0.8 * rim; // glass reflects more at grazing angles
+
+  vec3 soap = mix(vec3(0.55), film(n, info.z) * 1.25, amount);
+
+  // Front wall, then the far wall seen from inside, which flips the room upside down.
+  vec3 seen = reflect(vec3(0.0, 0.0, -1.0), n);
+  vec3 inner = normalize(vec3(-disc * 0.86, z + 0.12));
+  vec3 behind = reflect(vec3(0.0, 0.0, -1.0), inner);
+
+  vec3 tinted = mix(vec3(1.0), soap * 1.6, mode == 0 ? 0.72 : 0.72 + 0.28 * amount);
+  vec3 shell = room(seen) * mirror * tinted;
+  vec3 glint = lamps(seen) * (0.13 + 0.25 * rim) * mix(vec3(1.0), tinted, 0.35) * shine; // nearly white
+  shell += (room(behind) + lamps(behind)) * (0.022 + 0.09 * rim) * tinted;
+  float band = smoothstep(1.0 - max(spread, 0.01), 1.0, r);
+  shell += soap * (0.19 * middle + 0.42 * band * band * strength);
+  shell *= shine;
+
+  // Logo colour scattered through the bubble, pooling opposite the main light.
+  float pool = smoothstep(-0.5, 1.0, dot(disc, normalize(vec2(0.5, -0.85))));
+  shell += glow * (0.035 + 0.30 * pool * r * r + 0.16 * rim) * (1.0 + info.y * 0.9);
+
+  vec3 grey = vec3(0.299, 0.587, 0.114);
+  shell = max(vec3(0.0), mix(vec3(dot(shell, grey)), shell, saturation));
+  glint = max(vec3(0.0), mix(vec3(dot(glint, grey)), glint, saturation));
+
+  // The logo floats at the centre and is bent a little by the curved wall.
+  vec2 uv = disc * (1.0 + 0.16 * r * r) - light * vec2(0.018, 0.018);
+  uv = uv / (logoSize * (1.0 + info.y * 0.07)) * vec2(0.5, -0.5) + 0.5;
+  // Mip level comes from the smooth coordinate, before the bounds check.
+  vec2 gx = dFdx(uv), gy = dFdy(uv);
+  vec4 logo = vec4(0.0);
+  if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0)
+    logo = textureGrad(logos, vec3(uv, info.x), gx, gy);
+  logo.rgb *= 0.9 + 0.14 * disc.y;
+
+  float body = 0.10 + 0.25 * rim;
+  vec3 lit = 1.0 - exp(-shell * 1.35);
+  if (mode != 0) {
+    // Scale all three channels together, so a picked colour keeps its hue when it gets bright.
+    float peak = max(max(shell.r, shell.g), max(shell.b, 1e-4));
+    lit = shell / peak * (1.0 - exp(-peak * 1.35));
+  }
+  lit = 1.0 - (1.0 - lit) * exp(-glint * 1.35); // the highlight goes on top and can reach white
+  vec3 c = lit + logo.rgb * (1.0 - lit * 0.75);
+  // A grain too fine to see, which stops dark gradients from banding.
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  color = vec4(c, max(logo.a, body)) * edge;
+}`;
+
+// ---- color.ts ----
+const defaultColor = {
+    mode: "rainbow",
+    color: "#4d8dff",
+    stops: [
+        { color: "#ff4d8d", at: 0 },
+        { color: "#ffb03a", at: 0.33 },
+        { color: "#7a5cff", at: 0.67 },
+    ],
+    amount: 0.85, strength: 1, spread: 0.38, center: 0.15, saturation: 1,
+    bands: 1, angle: 0, swirl: 0.4, speed: 0.22, shift: 0, variation: 0, contrast: 0.5,
+    glow: "logo", glowColor: "#4d8dff", glowAmount: 1,
+};
+const evenly = (...colors) => colors.map((color, i) => ({ color, at: +(i / colors.length).toFixed(2) }));
+/** Each one is only what differs from the defaults. */
+const presets = {
+    "Soap rainbow": {},
+    "Pastel": { mode: "gradient", stops: evenly("#ffb3d1", "#ffe0a8", "#b0f0d0", "#a9ccff", "#d3b8ff"), amount: 1, strength: 1.5, contrast: 0.15, glow: "off" },
+    "Silver": { mode: "single", color: "#ffffff", saturation: 0, amount: 1, glow: "off" },
+    "Blue": { mode: "single", color: "#2f7bff", amount: 1, strength: 1.5, glow: "custom", glowColor: "#2f7bff" },
+    "Sunset": { mode: "gradient", stops: evenly("#ff3d77", "#ff9a3d", "#ffd84d", "#a03dff"), amount: 1, strength: 1.4, contrast: 0.3, glow: "custom", glowColor: "#ff4d6d" },
+    "Ocean": { mode: "gradient", stops: evenly("#00e0c6", "#1f8bff", "#2a3dff"), amount: 1, strength: 1.4, contrast: 0.35, glow: "custom", glowColor: "#0a7cff" },
+    "Logo colors": { mode: "logo", amount: 1, strength: 1.5, saturation: 1.3 },
+};
+const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+// OKLab, so that blends between distant colours stay clean instead of going grey.
+function toLab(hex) {
+    const [r, g, b] = hexToRgb(hex).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+}
+function fromLab([L, a, b]) {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ].map((v) => {
+        const c = Math.min(1, Math.max(0, v));
+        return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
+    });
+}
+/** The gradient as one row of RGBA pixels that wraps around. */
+function bakeGradient(stops, size = 256) {
+    const row = new Uint8Array(size * 4);
+    const list = stops
+        .map((s) => ({ at: Math.min(1, Math.max(0, s.at)), lab: toLab(s.color) }))
+        .sort((a, b) => a.at - b.at);
+    if (!list.length)
+        return row.fill(255);
+    for (let i = 0; i < size; i++) {
+        const t = i / size;
+        const after = list.findIndex((s) => s.at > t);
+        const b = list[after === -1 ? 0 : after];
+        const a = list[(after === -1 ? list.length : after || list.length) - 1];
+        const span = (b.at - a.at + 1) % 1 || 1;
+        const k = ((t - a.at + 1) % 1) / span;
+        row.set([...fromLab(a.lab.map((v, c) => v + (b.lab[c] - v) * k)), 255], i * 4);
+    }
+    return row;
+}
+
+// ---- bubbles.ts ----
+const LOGO_PX = 512;
+const STEP = 1 / 120;
+const STRIDE = 14;
+const MODES = { rainbow: 0, gradient: 1, single: 2, logo: 2 };
+/** Random sizes that always include one clear hero and some small ones. */
+function randomWeights(count) {
+    const weights = Array.from({ length: count }, (_, i) => {
+        const step = count > 1 ? i / (count - 1) : 0;
+        return (1 - 0.66 * Math.pow(step, 0.75)) * (0.92 + Math.random() * 0.16);
+    });
+    for (let i = count - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [weights[i], weights[j]] = [weights[j], weights[i]];
+    }
+    return weights;
+}
+function createProgram(gl) {
+    const program = gl.createProgram();
+    for (const [type, source] of [
+        [gl.VERTEX_SHADER, VERTEX],
+        [gl.FRAGMENT_SHADER, FRAGMENT],
+    ]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+        gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (gl.getProgramParameter(program, gl.LINK_STATUS))
+        return program;
+    console.error("Bubble shader:", gl.getProgramInfoLog(program));
+    return null;
+}
+/** Fills `root` (which needs a size and position: relative) with bubbles. */
+function createBubbles(root, items, options = {}) {
+    const { background = "#0b0b0c", fill = 0.44, logoSize = 0.42, shine = 1, onSelect } = options;
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const abort = new AbortController();
+    const { signal } = abort;
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+    root.append(canvas);
+    let width = 0;
+    let height = 0;
+    let raf = 0;
+    let last = 0;
+    let clock = 0;
+    let flow = 0;
+    let color = { ...defaultColor, ...options.color };
+    let onScreen = true;
+    let placed = false;
+    const light = { x: 0, y: 0, tx: 0, ty: 0 };
+    const pointer = { x: 0, y: 0, inside: false };
+    let held = null;
+    const weights = randomWeights(items.length);
+    const bodies = items.map((item, i) => {
+        // A real button over each bubble gives clicks, focus and screen readers for free.
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-label", item.label);
+        button.style.cssText =
+            "position:absolute;left:0;top:0;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent";
+        root.append(button);
+        const body = {
+            x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, target: 0, weight: weights[i],
+            qx: 0, qy: 0, wx: 0, wy: 0, hover: 0, over: false, seed: Math.random(),
+            tint: hexToRgb(item.tint), button,
+        };
+        const poke = () => {
+            const angle = Math.random() * Math.PI * 2;
+            body.wx += Math.cos(angle) * 2.6;
+            body.wy += Math.sin(angle) * 2.6;
+        };
+        button.addEventListener("pointerenter", () => (body.over = true), { signal });
+        button.addEventListener("pointerleave", () => (body.over = false), { signal });
+        button.addEventListener("focus", () => (body.over = button.matches(":focus-visible")), { signal });
+        button.addEventListener("blur", () => (body.over = false), { signal });
+        button.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0)
+                return;
+            const box = root.getBoundingClientRect();
+            button.setPointerCapture(event.pointerId);
+            button.style.cursor = "grabbing";
+            Object.assign(pointer, { x: event.clientX - box.left, y: event.clientY - box.top });
+            held = { body, dx: body.x - pointer.x, dy: body.y - pointer.y, moved: 0 };
+            wake();
+        }, { signal });
+        const release = () => {
+            button.style.cursor = "grab";
+            // The click event comes right after pointerup and still needs `moved`.
+            const drop = held;
+            setTimeout(() => { if (held === drop)
+                held = null; });
+        };
+        button.addEventListener("pointerup", release, { signal });
+        button.addEventListener("pointercancel", release, { signal });
+        button.addEventListener("click", () => {
+            if (held && held.moved > 6)
+                return; // that was a drag
+            poke();
+            onSelect?.(item.id);
+            wake();
+        }, { signal });
+        return body;
+    });
+    // ---- Physics -----------------------------------------------------------
+    function size() {
+        let area = 0;
+        for (const b of bodies)
+            area += Math.PI * b.weight * b.weight;
+        const scale = Math.min(Math.sqrt((width * height * fill) / area), (Math.min(width, height) * 0.36) / Math.max(...bodies.map((b) => b.weight)));
+        for (const b of bodies)
+            b.target = b.weight * scale;
+    }
+    function step(dt) {
+        const gap = Math.min(width, height) * 0.012;
+        // Pull harder along the short side, so the cluster takes the shape of its box.
+        const aspect = width / Math.max(1, height);
+        const pullX = 5 / Math.max(1, aspect);
+        const pullY = 5 * Math.min(1, aspect);
+        for (const b of bodies) {
+            b.vr += ((b.target * (1 + b.hover * 0.05) - b.r) * 90 - b.vr * 13) * dt;
+            b.r = Math.max(0, b.r + b.vr * dt);
+            b.hover += ((b.over || held?.body === b ? 1 : 0) - b.hover) * Math.min(1, dt * 9);
+            let ax = (width / 2 - b.x) * pullX;
+            let ay = (height / 2 - b.y) * pullY;
+            if (!still.matches) {
+                ax += Math.sin(clock * 0.5 + b.seed * 50) * 26;
+                ay += Math.cos(clock * 0.43 + b.seed * 90) * 26;
+            }
+            if (held?.body === b) {
+                ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
+                ay = (pointer.y + held.dy - b.y) * 260 - b.vy * 22;
+            }
+            b.vx = (b.vx + ax * dt) * (1 - 2.4 * dt);
+            b.vy = (b.vy + ay * dt) * (1 - 2.4 * dt);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            // Stretch along the direction of travel, using the doubled angle.
+            const speed = Math.hypot(b.vx, b.vy);
+            const stretch = Math.min(0.11, speed / 7000);
+            const goalX = speed > 1 ? (stretch * (b.vx * b.vx - b.vy * b.vy)) / (speed * speed) : 0;
+            const goalY = speed > 1 ? (stretch * 2 * b.vx * b.vy) / (speed * speed) : 0;
+            b.wx += ((goalX - b.qx) * 320 - b.wx * 7) * dt;
+            b.wy += ((goalY - b.qy) * 320 - b.wy * 7) * dt;
+            b.qx = Math.max(-0.14, Math.min(0.14, b.qx + b.wx * dt));
+            b.qy = Math.max(-0.14, Math.min(0.14, b.qy + b.wy * dt));
+        }
+        for (let i = 0; i < bodies.length; i++) {
+            for (let j = i + 1; j < bodies.length; j++) {
+                const a = bodies[i];
+                const b = bodies[j];
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const dist = Math.hypot(dx, dy) || 0.01;
+                const overlap = a.r + b.r + gap - dist;
+                if (overlap <= 0)
+                    continue;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const ma = held?.body === a ? 1e9 : a.r * a.r + 1;
+                const mb = held?.body === b ? 1e9 : b.r * b.r + 1;
+                const share = mb / (ma + mb);
+                a.x -= nx * overlap * share * 0.5;
+                a.y -= ny * overlap * share * 0.5;
+                b.x += nx * overlap * (1 - share) * 0.5;
+                b.y += ny * overlap * (1 - share) * 0.5;
+                const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+                if (closing <= 0)
+                    continue;
+                a.vx -= nx * closing * share * 1.2;
+                a.vy -= ny * closing * share * 1.2;
+                b.vx += nx * closing * (1 - share) * 1.2;
+                b.vy += ny * closing * (1 - share) * 1.2;
+                // Flatten both along the line of the hit.
+                const dent = Math.min(1.6, closing / 260);
+                const cx = (nx * nx - ny * ny) * dent;
+                const cy = 2 * nx * ny * dent;
+                a.wx -= cx * share;
+                a.wy -= cy * share;
+                b.wx -= cx * (1 - share);
+                b.wy -= cy * (1 - share);
+            }
+        }
+        for (const b of bodies) {
+            const m = b.r + gap;
+            if (b.x < m) {
+                b.x = m;
+                b.vx = Math.abs(b.vx) * 0.3;
+            }
+            if (b.x > width - m) {
+                b.x = width - m;
+                b.vx = -Math.abs(b.vx) * 0.3;
+            }
+            if (b.y < m) {
+                b.y = m;
+                b.vy = Math.abs(b.vy) * 0.3;
+            }
+            if (b.y > height - m) {
+                b.y = height - m;
+                b.vy = -Math.abs(b.vy) * 0.3;
+            }
+        }
+    }
+    function scatter() {
+        bodies.forEach((b, i) => {
+            const angle = i * 2.4 + b.seed;
+            b.x = width / 2 + Math.cos(angle) * width * 0.3;
+            b.y = height / 2 + Math.sin(angle) * height * 0.3;
+        });
+    }
+    /** Jump to the resting layout, for people who prefer no motion. */
+    function settle() {
+        for (const b of bodies)
+            b.r = b.target;
+        for (let i = 0; i < 1500; i++)
+            step(STEP);
+    }
+    // ---- Drawing -----------------------------------------------------------
+    const data = new Float32Array(bodies.length * STRIDE);
+    let gl = null;
+    let uniforms = {};
+    const images = items.map(() => null);
+    function setup() {
+        gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+        const program = gl && !gl.isContextLost() ? createProgram(gl) : null;
+        if (!gl || !program) {
+            gl = null;
+            flat(true);
+            return;
+        }
+        flat(false);
+        gl.useProgram(program);
+        uniforms = Object.fromEntries([
+            "view", "light", "shine", "logoSize", "logos", "gradient", "flow", "mode", "amount", "strength", "spread",
+            "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast",
+        ].map((n) => [n, gl.getUniformLocation(program, n)]));
+        gl.uniform1f(uniforms.shine, shine);
+        gl.uniform1f(uniforms.logoSize, logoSize);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.clearColor(...hexToRgb(background), 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+        [[4, 0], [4, 4], [3, 8], [3, 11]].forEach(([count, offset], i) => {
+            gl.enableVertexAttribArray(i);
+            gl.vertexAttribPointer(i, count, gl.FLOAT, false, STRIDE * 4, offset * 4);
+            gl.vertexAttribDivisor(i, 1);
+        });
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, LOGO_PX, LOGO_PX, Math.max(1, items.length));
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        images.forEach((image, i) => image && upload(image, i));
+        // The gradient gets its own slot, so logo uploads never disturb it.
+        gl.uniform1i(uniforms.logos, 0);
+        gl.uniform1i(uniforms.gradient, 1);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.activeTexture(gl.TEXTURE0);
+        applyColor();
+    }
+    let glowing = [0, 0, 0];
+    let single = [0, 0, 0];
+    function applyColor() {
+        glowing = hexToRgb(color.glowColor);
+        single = hexToRgb(color.color);
+        if (!gl)
+            return;
+        gl.activeTexture(gl.TEXTURE1);
+        const row = bakeGradient(color.stops);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, row.length / 4, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, row);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1i(uniforms.mode, MODES[color.mode]);
+        for (const key of ["amount", "strength", "spread", "saturation", "bands", "swirl", "shift", "variation", "contrast"]) {
+            gl.uniform1f(uniforms[key], color[key]);
+        }
+        gl.uniform1f(uniforms.middle, color.center);
+        const angle = (color.angle * Math.PI) / 180;
+        gl.uniform2f(uniforms.direction, Math.sin(angle), Math.cos(angle));
+    }
+    function upload(image, layer) {
+        if (!gl)
+            return;
+        const tile = document.createElement("canvas");
+        tile.width = tile.height = LOGO_PX;
+        const ctx = tile.getContext("2d");
+        // Keep the logo's own proportions, with a clear margin so its edges never smear.
+        const room = LOGO_PX * 0.94;
+        const w = image.naturalWidth || 1;
+        const h = image.naturalHeight || 1;
+        const k = room / Math.max(w, h);
+        ctx.drawImage(image, (LOGO_PX - w * k) / 2, (LOGO_PX - h * k) / 2, w * k, h * k);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, LOGO_PX, LOGO_PX, 1, gl.RGBA, gl.UNSIGNED_BYTE, tile);
+        gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    }
+    /** Without WebGL, the buttons themselves are drawn as simple CSS bubbles. */
+    function flat(on) {
+        canvas.hidden = on;
+        canvas.style.display = on ? "none" : "block";
+        if (on)
+            root.style.background = background;
+        bodies.forEach((b, i) => {
+            b.button.style.background = on
+                ? `url("${items[i].logo.replace(/"/g, "%22")}") center/42% no-repeat, radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${items[i].tint}66 100%)`
+                : "none";
+        });
+    }
+    function draw() {
+        bodies.forEach((b, i) => {
+            const light = color.glow === "off" ? 0 : color.glowAmount;
+            const glow = (color.glow === "custom" ? glowing : b.tint).map((v) => v * light);
+            const paint = color.mode === "logo" ? b.tint : single;
+            data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint], i * STRIDE);
+            b.button.style.width = b.button.style.height = `${b.r * 2}px`;
+            b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
+        });
+        if (!gl)
+            return;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+        gl.uniform2f(uniforms.view, width, height);
+        gl.uniform1f(uniforms.flow, flow);
+        gl.uniform2f(uniforms.light, light.x, light.y);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, bodies.length);
+    }
+    let owed = 0;
+    function tick(now) {
+        raf = 0;
+        const dt = Math.min(0.05, (now - last) / 1000 || 0);
+        last = now;
+        for (owed += dt; owed >= STEP; owed -= STEP)
+            step(STEP);
+        if (!still.matches) {
+            clock += dt;
+            flow += dt * color.speed;
+            light.x += (light.tx - light.x) * Math.min(1, dt * 4);
+            light.y += (light.ty - light.y) * Math.min(1, dt * 4);
+        }
+        draw();
+        // With reduced motion, only keep going while something is responding to the person.
+        const busy = !still.matches || held || bodies.some((b) => Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.vr) > 1 ||
+            Math.abs(b.wx) + Math.abs(b.wy) > 0.01 ||
+            Math.abs((b.over ? 1 : 0) - b.hover) > 0.01);
+        if (busy && onScreen)
+            raf = requestAnimationFrame(tick);
+    }
+    function wake() {
+        if (raf || !onScreen || signal.aborted)
+            return;
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+    }
+    // ---- Wiring ------------------------------------------------------------
+    root.addEventListener("pointermove", (event) => {
+        const box = root.getBoundingClientRect();
+        const x = event.clientX - box.left;
+        const y = event.clientY - box.top;
+        if (held)
+            held.moved += Math.hypot(x - pointer.x, y - pointer.y);
+        Object.assign(pointer, { x, y, inside: true });
+        light.tx = (x / width) * 2 - 1;
+        light.ty = 1 - (y / height) * 2;
+        wake();
+    }, { signal });
+    root.addEventListener("pointerleave", () => { light.tx = light.ty = 0; }, { signal });
+    root.addEventListener("focusin", wake, { signal });
+    root.addEventListener("focusout", wake, { signal });
+    still.addEventListener("change", wake, { signal });
+    canvas.addEventListener("webglcontextlost", (event) => {
+        event.preventDefault(); // lets the browser restore it
+        gl = null;
+        flat(true);
+    }, { signal });
+    canvas.addEventListener("webglcontextrestored", () => { setup(); wake(); }, { signal });
+    setup();
+    items.forEach((item, i) => {
+        const image = new Image();
+        image.crossOrigin = "anonymous";
+        image.onload = () => {
+            if (signal.aborted)
+                return;
+            images[i] = image;
+            upload(image, i);
+            wake();
+        };
+        image.src = item.logo;
+    });
+    const resize = new ResizeObserver(() => {
+        const w = root.clientWidth;
+        const h = root.clientHeight;
+        if (!w || !h)
+            return;
+        for (const b of bodies) {
+            if (placed) {
+                b.x *= w / width;
+                b.y *= h / height;
+            }
+        }
+        width = w;
+        height = h;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        size();
+        if (!placed) {
+            scatter();
+            placed = true;
+        }
+        if (still.matches)
+            settle();
+        draw();
+        wake();
+    });
+    resize.observe(root);
+    const visible = new IntersectionObserver(([entry]) => {
+        onScreen = entry.isIntersecting;
+        wake();
+    });
+    visible.observe(root);
+    return {
+        shuffle() {
+            const next = randomWeights(bodies.length);
+            bodies.forEach((b, i) => (b.weight = next[i]));
+            size();
+            if (still.matches)
+                settle();
+            wake();
+        },
+        setColor(next) {
+            color = { ...defaultColor, ...next };
+            applyColor();
+            wake();
+        },
+        dispose() {
+            abort.abort();
+            cancelAnimationFrame(raf);
+            resize.disconnect();
+            visible.disconnect();
+            gl?.getExtension("WEBGL_lose_context")?.loseContext();
+            canvas.remove();
+            for (const b of bodies)
+                b.button.remove();
+        },
+    };
+}
+
+// ---- items.ts ----
+// Logo paths for GitHub, Notion, Unstop and Rocket.Chat are from Simple Icons (CC0).
+// The Accord Project mark and the check are redrawn from the screenshot.
+const svg = (box, body) => "data:image/svg+xml," +
+    encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 ${box} ${box}">${body}</svg>`);
+const github = svg(24, `<path fill="#fff" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>`);
+const notion = svg(24, `<path fill="#fff" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/>`);
+const unstop = svg(24, `<circle cx="12" cy="12" r="11.5" fill="#fff"/><path fill="#1c4980" d="M12 0C5.394 0 0 5.394 0 12s5.394 12 12 12 12-5.394 12-12S18.606 0 12 0Zm-1.2 16.86H8.303v-1.127c-.715 1.091-1.588 1.552-2.897 1.552-2.085 0-3.248-1.2-3.248-3.333V7.248h2.509v6.182c0 1.164.533 1.722 1.6 1.722 1.224 0 2.012-.752 2.012-1.891V7.236h2.509v9.625zm8.533 0v-5.939c0-1.14-.533-1.721-1.6-1.721-1.224 0-2.012.752-2.012 1.89v5.77h-2.509V7.237h2.497V8.63c.715-1.09 1.588-1.551 2.897-1.551 2.085 0 3.249 1.2 3.249 3.333v6.449z"/>`);
+const rocket = svg(24, `<path fill="#f5455c" d="M22.909 8.381c-.651-1.01-1.564-1.905-2.71-2.66-2.215-1.457-5.127-2.259-8.197-2.259-1.027 0-2.038.09-3.018.266a9.978 9.978 0 0 0-2.075-1.53C4.11.803 1.646 1.323.4 1.77a.598.598 0 0 0-.233.977c.879.907 2.332 2.698 1.974 4.327C.753 8.493 0 10.203 0 11.982c0 1.815.752 3.524 2.142 4.942.357 1.63-1.096 3.421-1.975 4.328a.597.597 0 0 0 .233.977c1.245.448 3.71.968 6.508-.427a10.031 10.031 0 0 0 2.075-1.53 17.06 17.06 0 0 0 3.018.265c3.071 0 5.983-.801 8.197-2.257 1.147-.755 2.06-1.65 2.71-2.661C23.633 14.493 24 13.28 24 12.017c.001-1.297-.366-2.508-1.091-3.636zM11.875 18.437c-1.328 0-2.594-.171-3.748-.48l-.844.81a7.716 7.716 0 0 1-1.556 1.154 6.118 6.118 0 0 1-2.2.621c.042-.074.079-.149.119-.224.844-1.553 1.073-2.948.683-4.186-1.382-1.086-2.212-2.476-2.212-3.99 0-3.476 4.369-6.294 9.757-6.294s9.757 2.818 9.757 6.294c.001 3.477-4.367 6.295-9.756 6.295zm-3.229-6.315c0 .788-.644 1.427-1.438 1.427a1.433 1.433 0 0 1-1.438-1.427c0-.788.644-1.426 1.438-1.426.794 0 1.438.638 1.438 1.426zm4.627 0c0 .788-.644 1.427-1.438 1.427a1.433 1.433 0 0 1-1.438-1.427c0-.788.644-1.426 1.438-1.426.794 0 1.438.638 1.438 1.426zm4.63 0c0 .788-.645 1.427-1.439 1.427a1.433 1.433 0 0 1-1.438-1.427c0-.788.644-1.426 1.438-1.426.794 0 1.438.638 1.438 1.426z"/>`);
+const accord = svg(225, `<g fill="none" stroke="#7f9df0" stroke-width="13"><path d="M80 12h68l66 201h-64zM98 68H60L11 213h66l32-98M60 68l14 47h40"/></g>`);
+const check = svg(100, `<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4fe06a"/><stop offset=".4" stop-color="#0cc41c"/><stop offset="1" stop-color="#04a80f"/></linearGradient></defs><rect x="4" y="4" width="92" height="92" rx="22" fill="url(#g)"/><path fill="#fff" d="M18 47h14l14 20 26-46h14L46 87z"/>`);
+const items = [
+    { id: "pr-brief", label: "PR Brief hackathon project plan", logo: github, tint: "#8fa3c8" },
+    { id: "content-brain", label: "Content Brain — Notion + Dot", logo: notion, tint: "#b9b2a6" },
+    { id: "design-rush", label: "Design Rush 2027 project preparation", logo: unstop, tint: "#2f7fe0" },
+    { id: "priorities", label: "EmbeddedChat and Accord Project priorities", logo: check, tint: "#1fd640" },
+    { id: "accord-meetings", label: "Accord Project weekly meeting reminders", logo: accord, tint: "#5b7cf0" },
+    { id: "research-briefings", label: "Rocket.Chat and EmbeddedChat research briefings", logo: rocket, tint: "#ff3d5a" },
+    { id: "openmrs-vitals", label: "OpenMRS Vitals PR review", logo: github, tint: "#9a86d8" },
+];
+
+// ---- color-panel.ts ----
+const MODE_OPTIONS = [
+    ["rainbow", "Rainbow"], ["gradient", "Gradient"], ["single", "One color"], ["logo", "Logo color"],
+];
+const GLOWS = [["logo", "Logo color"], ["custom", "Custom"], ["off", "Off"]];
+const AMOUNT = [
+    { key: "amount", label: "Color amount", hint: "0 is clear glass.", max: 1 },
+    { key: "strength", label: "Rim brightness", hint: "How bright the colored edge is.", max: 3 },
+    { key: "spread", label: "Rim width", hint: "How far the color reaches towards the middle.", max: 1 },
+    { key: "center", label: "Center color", hint: "Color behind the logo.", max: 2 },
+    { key: "saturation", label: "Saturation", hint: "0 is black and white, above 1 is vivid.", max: 2 },
+];
+const PATTERN = [
+    { key: "shift", label: "Shift colors", hint: "Slides the colors around the bubble.", max: 1, modes: ["rainbow", "gradient"] },
+    { key: "variation", label: "Difference between bubbles", hint: "0 colors them all alike.", max: 1, modes: ["rainbow", "gradient"] },
+    { key: "bands", label: "Color bands", hint: "How often the colors repeat.", max: 5, step: 0.05 },
+    { key: "contrast", label: "Dark gaps", hint: "0 is even color, 1 fades to dark between bands.", max: 1, modes: ["gradient", "single", "logo"] },
+    { key: "angle", label: "Direction", hint: "0 runs top to bottom, 90 runs right to left.", max: 360, step: 1, unit: "°" },
+    { key: "swirl", label: "Swirl", hint: "How wavy the bands are.", max: 1.5 },
+    { key: "speed", label: "Flow speed", hint: "0 freezes the colors.", max: 1.5 },
+];
+function el(tag, props = {}, ...kids) {
+    const node = document.createElement(tag);
+    Object.assign(node, props);
+    node.append(...kids);
+    return node;
+}
+/** Builds the colour form inside `root` and calls `onChange` with every edit. */
+function createColorPanel(root, start, onChange) {
+    let color = structuredClone({ ...defaultColor, ...start });
+    const syncs = [];
+    const sync = () => syncs.forEach((run) => run());
+    const set = (patch) => {
+        color = { ...color, ...patch };
+        sync();
+        onChange(color);
+    };
+    function slider({ key, label, hint, max, step = 0.01, unit = "", modes }) {
+        const id = `bubble-${key}`;
+        const range = el("input", { type: "range", id, min: "0", max: String(max), step: String(step) });
+        const value = el("output", { htmlFor: id });
+        range.setAttribute("aria-describedby", `${id}-hint`);
+        range.addEventListener("input", () => set({ [key]: Number(range.value) }));
+        const row = el("div", { className: "row" }, el("label", { htmlFor: id }, label), value, range, el("p", { id: `${id}-hint` }, hint));
+        syncs.push(() => {
+            range.value = String(color[key]);
+            value.textContent = `${+color[key].toFixed(2)}${unit}`;
+            row.hidden = !!modes && !modes.includes(color.mode);
+        });
+        return row;
+    }
+    /** A swatch and a hex field that stay in step. */
+    function picker(name, get, put) {
+        const swatch = el("input", { type: "color", ariaLabel: name });
+        const hex = el("input", { type: "text", ariaLabel: `${name}, hex code`, maxLength: 7, spellcheck: false, autocomplete: "off" });
+        swatch.addEventListener("input", () => put(swatch.value));
+        hex.addEventListener("input", () => {
+            const match = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.value.trim());
+            hex.setAttribute("aria-invalid", String(!match));
+            // Three digits may be the start of six, so those wait until the field is left.
+            if (match?.[1].length === 6)
+                put(`#${match[1].toLowerCase()}`);
+        });
+        hex.addEventListener("change", () => {
+            const short = /^#?([0-9a-f]{3})$/i.exec(hex.value.trim());
+            if (short)
+                put(`#${[...short[1].toLowerCase()].map((c) => c + c).join("")}`);
+            hex.value = get();
+            hex.removeAttribute("aria-invalid");
+        });
+        const show = () => {
+            swatch.value = get();
+            if (document.activeElement !== hex) {
+                hex.value = get();
+                hex.removeAttribute("aria-invalid");
+            }
+        };
+        return { nodes: [swatch, hex], show };
+    }
+    function choice(name, options, get, put) {
+        const group = el("div", { className: "choice", role: "radiogroup", ariaLabel: name });
+        for (const [value, label] of options) {
+            const input = el("input", { type: "radio", name: `bubble-${name}`, value });
+            input.addEventListener("change", () => put(value));
+            syncs.push(() => (input.checked = get() === value));
+            group.append(el("label", {}, input, el("span", {}, label)));
+        }
+        return group;
+    }
+    // Presets
+    const presetRow = el("div", { className: "presets" });
+    for (const [name, preset] of Object.entries(presets)) {
+        const button = el("button", { type: "button" }, name);
+        button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset })));
+        syncs.push(() => {
+            const target = { ...defaultColor, ...preset };
+            const same = Object.keys(target).every((k) => JSON.stringify(target[k]) === JSON.stringify(color[k]));
+            button.setAttribute("aria-pressed", String(same));
+        });
+        presetRow.append(button);
+    }
+    // One colour
+    const one = picker("Bubble color", () => color.color, (hex) => set({ color: hex }));
+    const oneRow = el("div", { className: "color" }, ...one.nodes);
+    syncs.push(() => {
+        one.show();
+        oneRow.hidden = color.mode !== "single";
+    });
+    // Gradient
+    const bar = el("div", { className: "bar", role: "img", ariaLabel: "Preview of the gradient" });
+    const list = el("div");
+    const add = el("button", { type: "button" }, "Add color");
+    const reverse = el("button", { type: "button" }, "Reverse");
+    const spread = el("button", { type: "button" }, "Space evenly");
+    const gradient = el("div", { className: "gradient" }, bar, list, el("div", { className: "actions" }, add, reverse, spread));
+    const setStop = (i, patch) => set({ stops: color.stops.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+    let rows = [];
+    function stopRow(i) {
+        const name = `Color ${i + 1}`;
+        const pick = picker(name, () => color.stops[i].color, (hex) => setStop(i, { color: hex }));
+        const at = el("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: `${name}, position` });
+        at.addEventListener("input", () => setStop(i, { at: Number(at.value) }));
+        const remove = el("button", { type: "button", className: "remove", ariaLabel: `Remove ${name.toLowerCase()}` }, "×");
+        remove.addEventListener("click", () => {
+            set({ stops: color.stops.filter((_, j) => j !== i) });
+            add.focus();
+        });
+        return {
+            node: el("div", { className: "color" }, ...pick.nodes, at, remove),
+            show() {
+                pick.show();
+                at.value = String(color.stops[i].at);
+                remove.disabled = color.stops.length < 2;
+            },
+        };
+    }
+    add.addEventListener("click", () => {
+        // Goes into the widest gap, starting from the colour that is already there.
+        const sorted = [...color.stops].sort((a, b) => a.at - b.at);
+        let best = { size: -1, at: 0 };
+        sorted.forEach((s, i) => {
+            const next = i + 1 < sorted.length ? sorted[i + 1].at : sorted[0].at + 1;
+            if (next - s.at > best.size)
+                best = { size: next - s.at, at: (s.at + (next - s.at) / 2) % 1 };
+        });
+        const row = bakeGradient(color.stops);
+        const px = Math.floor(best.at * 256) * 4;
+        const hex = "#" + [0, 1, 2].map((c) => row[px + c].toString(16).padStart(2, "0")).join("");
+        set({ stops: [...color.stops, { color: hex, at: +best.at.toFixed(2) }] });
+    });
+    reverse.addEventListener("click", () => set({ stops: color.stops.map((s) => ({ ...s, at: +((1 - s.at) % 1).toFixed(2) })) }));
+    spread.addEventListener("click", () => {
+        const order = color.stops.map((_, i) => i).sort((a, b) => color.stops[a].at - color.stops[b].at);
+        set({ stops: color.stops.map((s, i) => ({ ...s, at: +(order.indexOf(i) / order.length).toFixed(2) })) });
+    });
+    syncs.push(() => {
+        gradient.hidden = color.mode !== "gradient";
+        if (rows.length !== color.stops.length) {
+            rows = color.stops.map((_, i) => stopRow(i));
+            list.replaceChildren(...rows.map((r) => r.node));
+        }
+        rows.forEach((r) => r.show());
+        add.disabled = color.stops.length >= 8;
+        const row = bakeGradient(color.stops, 48);
+        const css = Array.from({ length: 48 }, (_, i) => `rgb(${row[i * 4]} ${row[i * 4 + 1]} ${row[i * 4 + 2]})`);
+        bar.style.background = `linear-gradient(90deg, ${css.join()})`;
+    });
+    // Glow
+    const glow = picker("Inner glow color", () => color.glowColor, (hex) => set({ glowColor: hex }));
+    const glowRow = el("div", { className: "color" }, ...glow.nodes);
+    const glowAmount = slider({ key: "glowAmount", label: "Glow brightness", hint: "Strength of the light at the bottom of the bubble.", max: 3 });
+    syncs.push(() => {
+        glow.show();
+        glowRow.hidden = color.glow !== "custom";
+        glowAmount.hidden = color.glow === "off";
+    });
+    // Copy and reset
+    const copy = el("button", { type: "button" }, "Copy settings");
+    const code = el("textarea", { readOnly: true, rows: 5, ariaLabel: "Color settings", hidden: true });
+    copy.addEventListener("click", async () => {
+        const text = JSON.stringify(color, null, 2);
+        try {
+            await navigator.clipboard.writeText(text);
+            copy.textContent = "Copied";
+        }
+        catch {
+            code.hidden = false;
+            code.value = text;
+            code.select();
+            copy.textContent = "Select and copy below";
+        }
+        setTimeout(() => (copy.textContent = "Copy settings"), 2000);
+    });
+    const reset = el("button", { type: "button" }, "Reset");
+    reset.addEventListener("click", () => set(structuredClone(defaultColor)));
+    root.replaceChildren(el("h1", {}, "Bubble color"), presetRow, el("h2", {}, "Color source"), choice("Color source", MODE_OPTIONS, () => color.mode, (mode) => set({ mode })), oneRow, gradient, el("h2", {}, "Amount"), ...AMOUNT.map(slider), el("h2", {}, "Pattern"), ...PATTERN.map(slider), el("h2", {}, "Inner glow"), choice("Inner glow", GLOWS, () => color.glow, (value) => set({ glow: value })), glowRow, glowAmount, el("div", { className: "actions" }, copy, reset), code);
+    sync();
+}
+
+// ---- page ----
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem("bubble-color")) || {}; } catch {}
+const scene = createBubbles(document.getElementById("bubbles"), items, { color: saved });
+createColorPanel(document.getElementById("panel"), saved, (color) => {
+  scene.setColor(color);
+  try { localStorage.setItem("bubble-color", JSON.stringify(color)); } catch {}
+});
+document.getElementById("shuffle").addEventListener("click", () => scene.shuffle());
+}
+</script></body></html>
