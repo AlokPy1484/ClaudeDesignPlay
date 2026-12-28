@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bubble cluster, functional</title>
-<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while its title and subtitle appear behind the bubbles, beside a color control panel. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
+<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while its title and subtitle appear behind the bubbles, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
 <style>
 body{margin:0;background:#0b0b0c}
 .playground{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
@@ -12,7 +12,9 @@ body{margin:0;background:#0b0b0c}
 .playground .bubbles{position:absolute;inset:0;overflow:hidden}
 .playground .bubbles button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .playground .shuffle{position:absolute;right:16px;bottom:16px}
-.panel{overflow-y:auto;padding:20px;background:#161618}
+.drawer{display:flex;flex-direction:column;min-height:0;background:#161618}
+.drawer .handle{display:none}
+.panel{flex:1;min-height:0;overflow-y:auto;padding:20px}
 .panel h1{margin:0 0 14px;font-size:20px;line-height:1.2}
 .panel h2{margin:26px 0 10px;font-size:15px}
 .panel button,.playground .shuffle{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#2a2a2e;color:inherit;font:inherit;font-size:14px;cursor:pointer}
@@ -43,18 +45,31 @@ body{margin:0;background:#0b0b0c}
 .panel .row input,.panel .row p{grid-column:1/-1}
 .panel .row p{margin:0;font-size:13px;color:#9a9aa2}
 .panel textarea{width:100%;margin-top:12px;padding:10px;border:1px solid #3a3a40;border-radius:8px;background:#0f0f11;color:inherit;font:13px/1.4 ui-monospace,Menlo,monospace}
+/* On a phone the controls are a drawer that slides down until only its handle shows. */
 @media(max-width:760px){
-  .playground{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,46fr) minmax(0,54fr)}
-  .panel{border-radius:20px 20px 0 0}
+  .playground{--peek:calc(60px + env(safe-area-inset-bottom,0px));--sheet:54vh;--sheet:54dvh;display:block;position:relative;overflow:hidden}
+  .playground .stage{height:calc(100% - var(--sheet))}
+  .playground[data-drawer=closed] .stage{height:calc(100% - var(--peek))}
+  .drawer{position:absolute;inset:auto 0 0;height:var(--sheet);border-radius:20px 20px 0 0;overflow:hidden;transition:transform .38s cubic-bezier(.2,.85,.25,1)}
+  .playground[data-drawer=closed] .drawer{transform:translateY(calc(100% - var(--peek)))}
+  .drawer .handle{display:block;flex:none;position:relative;height:var(--peek);padding:16px 20px env(safe-area-inset-bottom,0px);border:0;background:none;color:inherit;font:600 18px/1.2 -apple-system,system-ui,sans-serif;text-align:left;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+  .drawer .handle::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#5c5c64}
+  .drawer .handle:focus-visible{outline:2px solid #fff;outline-offset:-4px;border-radius:20px}
+  .panel{padding-top:4px;overscroll-behavior:contain}
+  .panel h1{display:none}
   .panel button,.playground .shuffle{min-height:44px;border-radius:22px}
   .panel .remove{width:44px}
   .panel .choice span{min-height:42px}
   .panel input[type=text],.panel textarea{font-size:16px}
 }
+@media(max-width:760px) and (prefers-reduced-motion:reduce){.drawer{transition:none}}
 </style></head><body>
-<main class="playground">
+<main class="playground" id="playground">
 <div class="stage"><div class="bubbles" id="bubbles"></div><button class="shuffle" id="shuffle" type="button">Shuffle sizes</button></div>
-<aside class="panel" id="panel" aria-label="Color controls"></aside>
+<aside class="drawer" id="drawer" aria-label="Color controls">
+<button class="handle" id="handle" type="button">Bubble color</button>
+<div class="panel" id="panel"></div>
+</aside>
 </main>
 <script>
 {
@@ -1213,6 +1228,113 @@ function createColorPanel(root, start, onChange) {
     sync();
 }
 
+// ---- drawer.ts ----
+/**
+ * Lets a panel at the bottom of the screen slide away and back. The layout itself is in
+ * playground.css, which only turns it into a drawer on narrow screens.
+ *
+ * `root` gets data-drawer="open" or "closed". `sheet` is what moves, `handle` is the button
+ * that stays in view, and `content` is the scrolling part.
+ */
+function createDrawer(root, sheet, handle, content) {
+    const narrow = matchMedia("(max-width: 760px)");
+    const abort = new AbortController();
+    const { signal } = abort;
+    let open = true;
+    let drag = null;
+    let justDragged = false;
+    const travel = () => sheet.offsetHeight - handle.offsetHeight;
+    function set(next) {
+        open = next;
+        root.dataset.drawer = open ? "open" : "closed";
+        handle.setAttribute("aria-expanded", String(open));
+        // Keeps the hidden controls out of reach of the Tab key and screen readers.
+        content.inert = narrow.matches && !open;
+        sheet.style.transform = "";
+        sheet.style.transition = "";
+    }
+    // Times come from the events themselves, so a busy page can't distort the speed.
+    function begin(y, time) {
+        drag = { from: open ? 0 : travel(), start: y, y, time, speed: 0, moved: false };
+    }
+    function move(y, now) {
+        if (!drag)
+            return;
+        // px per ms, smoothed so that one jittery event doesn't decide the outcome.
+        drag.speed = drag.speed * 0.6 + ((y - drag.y) / Math.max(1, now - drag.time)) * 0.4;
+        drag.y = y;
+        drag.time = now;
+        if (Math.abs(y - drag.start) > 5)
+            drag.moved = true;
+        if (!drag.moved)
+            return;
+        const offset = Math.min(travel(), Math.max(0, drag.from + y - drag.start));
+        sheet.style.transition = "none";
+        sheet.style.transform = `translateY(${offset}px)`;
+    }
+    function end(now) {
+        if (!drag)
+            return;
+        const { from, start, y, speed, time, moved } = drag;
+        drag = null;
+        if (!moved)
+            return;
+        justDragged = true;
+        setTimeout(() => (justDragged = false)); // the click that follows a drag isn't a tap
+        // A flick wins. Otherwise it goes to whichever end is nearer.
+        const flick = now - time < 80 && Math.abs(speed) > 0.35;
+        const next = flick ? speed < 0 : from + y - start < travel() / 2;
+        sheet.style.transition = "";
+        sheet.getBoundingClientRect(); // so that the slide starts from where the finger let go
+        set(next);
+    }
+    handle.addEventListener("pointerdown", (event) => {
+        if (!narrow.matches || event.button !== 0)
+            return;
+        handle.setPointerCapture(event.pointerId);
+        begin(event.clientY, event.timeStamp);
+    }, { signal });
+    handle.addEventListener("pointermove", (event) => move(event.clientY, event.timeStamp), { signal });
+    handle.addEventListener("pointerup", (event) => end(event.timeStamp), { signal });
+    handle.addEventListener("pointercancel", (event) => end(event.timeStamp), { signal });
+    handle.addEventListener("click", () => {
+        if (!justDragged)
+            set(!open);
+    }, { signal });
+    // Pulling down on the controls closes it too, but only from the top of the list, so that
+    // scrolling still works, and never from a slider.
+    let touch = null;
+    content.addEventListener("touchstart", (event) => {
+        const slider = event.target.closest("input[type=range]");
+        const ready = narrow.matches && event.touches.length === 1 && content.scrollTop <= 0 && !slider;
+        touch = ready ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+    }, { signal, passive: true });
+    content.addEventListener("touchmove", (event) => {
+        if (!touch)
+            return;
+        const { clientX: x, clientY: y } = event.touches[0];
+        if (!drag) {
+            if (y - touch.y <= Math.abs(x - touch.x)) {
+                touch = null; // scrolling the list, or moving sideways
+                return;
+            }
+            begin(touch.y, event.timeStamp);
+        }
+        event.preventDefault();
+        move(y, event.timeStamp);
+    }, { signal, passive: false });
+    const lift = (event) => {
+        if (touch)
+            end(event.timeStamp);
+        touch = null;
+    };
+    content.addEventListener("touchend", lift, { signal });
+    content.addEventListener("touchcancel", lift, { signal });
+    narrow.addEventListener("change", () => set(open), { signal });
+    set(open);
+    return () => abort.abort();
+}
+
 // ---- page ----
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem("bubble-color")) || {}; } catch {}
@@ -1221,6 +1343,7 @@ createColorPanel(document.getElementById("panel"), saved, (color) => {
   scene.setColor(color);
   try { localStorage.setItem("bubble-color", JSON.stringify(color)); } catch {}
 });
+createDrawer(...["playground", "drawer", "handle", "panel"].map((id) => document.getElementById(id)));
 document.getElementById("shuffle").addEventListener("click", () => scene.shuffle());
 }
 </script></body></html>
