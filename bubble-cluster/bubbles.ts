@@ -1,6 +1,6 @@
 import { bakeGradient, defaultColor, hexToRgb, type BubbleColor } from "./color";
 import { createHeader, HEADER, type HeaderActions } from "./header";
-import { createInfoDrawer } from "./info-drawer";
+import { createInfoDrawer, spent } from "./info-drawer";
 import { FRAGMENT, VERTEX } from "./shader";
 
 export type BubbleItem = {
@@ -8,6 +8,9 @@ export type BubbleItem = {
   /** Shown in the drawer at the top while this one is hovered, focused or tapped. */
   title: string;
   subtitle?: string;
+  /** Minutes and tokens spent on it, shown in the drawer. */
+  minutes?: number;
+  tokens?: number;
   /** Image URL. A square SVG with a transparent background looks best. */
   logo: string;
   /** 6-digit hex, the logo's own colour. Lights the bubble from inside, see `color.glow`. */
@@ -149,7 +152,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-label", item.title);
-    if (item.subtitle) button.setAttribute("aria-description", item.subtitle);
+    const about = [item.subtitle, ...spent(item).map(({ label, value }) => `${label}: ${value}.`)].filter(Boolean).join(" ");
+    if (about) button.setAttribute("aria-description", about);
     button.style.cssText =
       "position:absolute;left:0;top:0;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent";
     root.append(button);
@@ -214,7 +218,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       // Reaches lower than the normal header, so that it has bubbles to push.
       least = HEADER.height + short * 0.05;
     }
-    drawerHeight = info.measure(width, least, height * 0.5);
+    drawerHeight = info.measure(width, least, height * 0.55);
     if (ceilingGoal) ceilingGoal = drawerHeight;
     size();
   }

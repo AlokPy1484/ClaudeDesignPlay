@@ -13,41 +13,49 @@ const rocket = svg(24, `<path fill="#f5455c" d="M22.909 8.381c-.651-1.01-1.564-1
 const accord = svg(225, `<g fill="none" stroke="#7f9df0" stroke-width="13"><path d="M80 12h68l66 201h-64zM98 68H60L11 213h66l32-98M60 68l14 47h40"/></g>`);
 const check = svg(100, `<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4fe06a"/><stop offset=".4" stop-color="#0cc41c"/><stop offset="1" stop-color="#04a80f"/></linearGradient></defs><rect x="4" y="4" width="92" height="92" rx="22" fill="url(#g)"/><path fill="#fff" d="M18 47h14l14 20 26-46h14L46 87z"/>`);
 
+// The minutes and tokens are made up for now.
 export const items: BubbleItem[] = [
   {
     id: "pr-brief", logo: github, tint: "#8fa3c8",
     title: "PR Brief hackathon project plan",
     subtitle: "Saved and verified the six editable design boards in PR Brief.pen on Alok’s Mac.",
+    minutes: 205, tokens: 412000,
   },
   {
     id: "content-brain", logo: notion, tint: "#b9b2a6",
     title: "Content Brain — Notion + Dot",
     subtitle: "Dec 28, 11 AM IST: first posting reminder sent; no Ready items, suggested critical-thinking draft.",
+    minutes: 50, tokens: 96500,
   },
   {
     id: "design-rush", logo: unstop, tint: "#2f7fe0",
     title: "Design Rush 2027 project preparation",
     subtitle: "Checked Dec 28, 9 AM IST: no new problem statements; live timeline unchanged.",
+    minutes: 135, tokens: 238000,
   },
   {
     id: "priorities", logo: check, tint: "#1fd640",
     title: "EmbeddedChat and Accord Project priorities",
     subtitle: "Completed both Dec 25 reminder schedules. Research briefs and calendar meetings delivered; both user tasks remain open pending confirmation.",
+    minutes: 320, tokens: 1240000,
   },
   {
     id: "accord-meetings", logo: accord, tint: "#5b7cf0",
     title: "Accord Project weekly meeting reminders",
     subtitle: "Four Google Calendar entries verified; quiet cancellation or time-change checks scheduled through Jan 20.",
+    minutes: 85, tokens: 154000,
   },
   {
     id: "research-briefings", logo: rocket, tint: "#ff3d5a",
     title: "Rocket.Chat and EmbeddedChat research briefings",
     subtitle: "Both source-linked PDF briefings delivered: EmbeddedChat contributor guide and Rocket.Chat product overview.",
+    minutes: 260, tokens: 867000,
   },
   {
     id: "openmrs-vitals", logo: github, tint: "#9a86d8",
     title: "OpenMRS Vitals PR review",
     subtitle: "Two contributors report successful tests; scope clarification drafted for latest review.",
+    minutes: 170, tokens: 326000,
   },
 ];
 
