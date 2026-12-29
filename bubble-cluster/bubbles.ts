@@ -13,7 +13,11 @@ export type BubbleItem = {
   tint: string;
 };
 
+/** A bubble that waits at the top and dives into the others when one of them is hovered. */
+export type Mascot = { label: string; logo: string; tint: string };
+
 export type BubbleOptions = {
+  mascot?: Mascot;
   background?: string;
   /** Colour of the title in the drawer. The subtitle is a fainter version of it. */
   textColor?: string;
@@ -84,9 +88,14 @@ function createProgram(gl: WebGL2RenderingContext) {
   return null;
 }
 
+const DIVE = 15000; // px/s², how hard the mascot is thrown down
+const TOP_SPEED = 1900; // px/s
+
 /** Fills `root` (which needs a size and position: relative) with bubbles. */
 export function createBubbles(root: HTMLElement, items: BubbleItem[], options: BubbleOptions = {}): Bubbles {
-  const { background = "#0b0b0c", textColor = "#f2f2f2", fill = 0.44, logoSize = 0.42, shine = 1, onSelect } = options;
+  const { background = "#0b0b0c", textColor = "#f2f2f2", fill = 0.44, logoSize = 0.42, shine = 1, mascot, onSelect } = options;
+  // The mascot is drawn like any other bubble and always comes last.
+  const cast: BubbleItem[] = mascot ? [...items, { id: "mascot", title: mascot.label, ...mascot }] : items;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const abort = new AbortController();
   const { signal } = abort;
@@ -117,10 +126,16 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   let ceilingSpeed = 0;
   let ceilingGoal = 0;
   let linger = 0;
+  // The mascot's radius, the strip it keeps free at the top, and its dive.
+  let dotRadius = 0;
+  let perch = 0;
+  let diving = 0; // seconds of thrust left
+  let joined = 0; // seconds since it left its perch, 0 while it's there
+  let onDot = false; // the mouse is on the mascot
   let held: { body: Body; dx: number; dy: number; moved: number } | null = null;
 
   const weights = randomWeights(items.length);
-  const bodies = items.map((item, i): Body => {
+  const bodies = cast.map((item, i): Body => {
     // A real button over each bubble gives clicks, focus and screen readers for free.
     const button = document.createElement("button");
     button.type = "button";
@@ -131,7 +146,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     root.append(button);
 
     const body: Body = {
-      x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, target: 0, weight: weights[i],
+      x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, target: 0, weight: weights[i] ?? 0,
       qx: 0, qy: 0, wx: 0, wy: 0, hover: 0, pop: 0, wp: 0, dim: 0, seed: Math.random(),
       tint: hexToRgb(item.tint), button,
     };
@@ -141,7 +156,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       body.wy += Math.sin(angle) * 2.6;
     };
     const leave = () => { if (active === body) active = null; wake(); };
-    button.addEventListener("focus", () => { if (button.matches(":focus-visible")) active = body; wake(); }, { signal });
+    button.addEventListener("focus", () => { if (body !== dot && button.matches(":focus-visible")) active = body; wake(); }, { signal });
     button.addEventListener("blur", leave, { signal });
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
@@ -149,7 +164,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       button.setPointerCapture(event.pointerId);
       button.style.cursor = "grabbing";
       Object.assign(pointer, { x: event.clientX - box.left, y: event.clientY - box.top });
-      active = body;
+      if (body !== dot) active = body;
       anchor = { x: pointer.x, y: pointer.y };
       held = { body, dx: body.x - pointer.x, dy: body.y - pointer.y, moved: 0 };
       wake();
@@ -171,19 +186,31 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     return body;
   });
 
+  const dot = mascot ? bodies[bodies.length - 1] : null;
+  const crowd = bodies.filter((b) => b !== dot);
+
   // ---- Physics -----------------------------------------------------------
 
   /** Sizes the bubbles for the room below the drawer. They only shrink if they wouldn't fit. */
   function size() {
-    const room = height - ceilingGoal;
+    const room = height - Math.max(ceilingGoal, perch);
+    const taken = ceilingGoal ? Math.PI * dotRadius * dotRadius : 0; // the mascot needs space too
     let area = 0;
-    for (const b of bodies) area += Math.PI * b.weight * b.weight;
+    for (const b of crowd) area += Math.PI * b.weight * b.weight;
     const scale = Math.min(
       Math.sqrt((width * height * fill) / area),
-      Math.sqrt((width * room * Math.max(fill, 0.56)) / area),
-      Math.min(Math.min(width, height) * 0.36, room * 0.42) / Math.max(...bodies.map((b) => b.weight)),
+      Math.sqrt((width * room * Math.max(fill, 0.56) - taken) / area),
+      Math.min(Math.min(width, height) * 0.36, room * 0.42) / Math.max(...crowd.map((b) => b.weight)),
     );
-    for (const b of bodies) b.target = b.weight * scale;
+    for (const b of crowd) b.target = b.weight * scale;
+  }
+
+  /** Bigger bubbles are heavier. The mascot is small, so it gets extra weight to plough through. */
+  function mass(b: Body) {
+    if (held?.body === b) return 1e9;
+    const area = b.r * b.r + 1;
+    if (b !== dot) return area;
+    return area * (diving ? 14 : joined ? 1 : 5);
   }
 
   function step(dt: number) {
@@ -199,21 +226,37 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       ceiling = Math.max(0, ceiling + ceilingSpeed * dt);
     }
 
+    const floor = Math.max(ceiling, perch); // how high the crowd may rise
+    const middle = (floor + height) / 2;
+    diving = Math.max(0, diving - dt);
+    if (joined) joined += dt;
+
     for (const b of bodies) {
       b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
       b.r = Math.max(0, b.r + b.vr * dt);
-      const on = active === b ? 1 : 0;
+      const on = active === b || (b === dot && onDot) ? 1 : 0;
+      const faded = active && !on && (b !== dot || joined > 0.9) ? 1 : 0; // Dot stays lit for its dive
       b.hover += (on - b.hover) * Math.min(1, dt * 9);
-      b.dim += ((active && !on ? 1 : 0) - b.dim) * Math.min(1, dt * 9);
+      b.dim += (faded - b.dim) * Math.min(1, dt * 9);
       // Loose enough to overshoot, which is what makes it a pop.
       b.wp += ((on - b.pop) * 420 - b.wp * (still.matches ? 41 : 15)) * dt;
       b.pop += b.wp * dt;
 
       let ax = (width / 2 - b.x) * pullX;
-      let ay = ((ceiling + height) / 2 - b.y) * pullY;
+      let ay = (middle - b.y) * pullY;
       if (!still.matches && !on) {
         ax += Math.sin(clock * 0.5 + b.seed * 50) * 26;
         ay += Math.cos(clock * 0.43 + b.seed * 90) * 26;
+      }
+      if (b === dot && !joined) {
+        // Back up to its perch, where it bobs a little.
+        const bob = still.matches ? 0 : Math.sin(clock * 1.7) * 90;
+        ax = (width / 2 - b.x) * 60 - b.vx * 9;
+        ay = (perch / 2 - b.y) * 60 - b.vy * 9 + bob;
+      } else if (b === dot && diving) {
+        ax = (width / 2 - b.x) * 40;
+        ay = b.vy < TOP_SPEED ? DIVE : 0;
+        if (b.y > middle) diving = 0;
       }
       if (held?.body === b) {
         ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
@@ -246,8 +289,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         if (overlap <= 0) continue;
         const nx = dx / dist;
         const ny = dy / dist;
-        const ma = held?.body === a ? 1e9 : a.r * a.r + 1;
-        const mb = held?.body === b ? 1e9 : b.r * b.r + 1;
+        const ma = mass(a);
+        const mb = mass(b);
         const share = mb / (ma + mb);
         a.x -= nx * overlap * share * 0.5;
         a.y -= ny * overlap * share * 0.5;
@@ -260,7 +303,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         b.vx += nx * closing * (1 - share) * 1.2;
         b.vy += ny * closing * (1 - share) * 1.2;
         // Flatten both along the line of the hit.
-        const dent = Math.min(1.6, closing / 260);
+        const dent = Math.min(b === dot ? 3.2 : 1.6, closing / 260);
         const cx = (nx * nx - ny * ny) * dent;
         const cy = 2 * nx * ny * dent;
         a.wx -= cx * share; a.wy -= cy * share;
@@ -272,13 +315,15 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       const m = b.r + gap;
       if (b.x < m) { b.x = m; b.vx = Math.abs(b.vx) * 0.3; }
       if (b.x > width - m) { b.x = width - m; b.vx = -Math.abs(b.vx) * 0.3; }
-      if (b.y < ceiling + m) {
+      const top = b === dot ? ceiling : floor;
+      const push = top === ceiling ? Math.max(0, ceilingSpeed) : 0;
+      if (b.y < top + m) {
         // The drawer's edge is a moving wall: it shoves the bubble down and flattens it.
-        const hit = Math.max(0, ceilingSpeed) - b.vy;
-        b.y = ceiling + m;
+        const hit = push - b.vy;
+        b.y = top + m;
         if (hit > 0) {
           b.wx += Math.min(1.2, hit / 400);
-          b.vy = Math.max(Math.abs(b.vy) * 0.3, ceilingSpeed);
+          b.vy = Math.max(Math.abs(b.vy) * 0.3, push);
         }
       }
       if (b.y > height - m) { b.y = height - m; b.vy = -Math.abs(b.vy) * 0.3; }
@@ -286,7 +331,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   }
 
   function scatter() {
-    bodies.forEach((b, i) => {
+    if (dot) { dot.x = width / 2; dot.y = perch / 2; }
+    crowd.forEach((b, i) => {
       const angle = i * 2.4 + b.seed;
       b.x = width / 2 + Math.cos(angle) * width * 0.3;
       b.y = height / 2 + Math.sin(angle) * height * 0.3;
@@ -304,7 +350,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   const data = new Float32Array(bodies.length * STRIDE);
   let gl: WebGL2RenderingContext | null = null;
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
-  const images: (HTMLImageElement | null)[] = items.map(() => null);
+  const images: (HTMLImageElement | null)[] = cast.map(() => null);
 
   function setup() {
     gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
@@ -337,7 +383,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     });
 
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, LOGO_PX, LOGO_PX, Math.max(1, items.length));
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, LOGO_PX, LOGO_PX, Math.max(1, cast.length));
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -396,17 +442,18 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     if (on) root.style.background = background;
     bodies.forEach((b, i) => {
       b.button.style.background = on
-        ? `url("${items[i].logo.replace(/"/g, "%22")}") center/42% no-repeat, radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${items[i].tint}66 100%)`
+        ? `url("${cast[i].logo.replace(/"/g, "%22")}") center/42% no-repeat, radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${cast[i].tint}66 100%)`
         : "none";
     });
   }
 
   function draw() {
+    // The mascot's logo is drawn larger, because its face has to read at a small size.
     bodies.forEach((b, i) => {
       const light = color.glow === "off" ? 0 : color.glowAmount;
       const glow = (color.glow === "custom" ? glowing : b.tint).map((v) => v * light);
       const paint = color.mode === "logo" ? b.tint : single;
-      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop, b.dim], i * STRIDE);
+      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop + (b === dot ? 0.75 : 0), b.dim], i * STRIDE);
       b.button.style.width = b.button.style.height = `${b.r * 2}px`;
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
@@ -429,6 +476,12 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const goal = linger > 0 ? drawerHeight : 0;
     if (goal === ceilingGoal) return;
     ceilingGoal = goal;
+    joined = goal ? 1e-6 : 0;
+    diving = goal && !still.matches ? 0.5 : 0;
+    if (dot && diving) {
+      dot.vy = 700; // starts fast, and stretches as it goes
+      dot.wx -= 2;
+    }
     size();
     if (still.matches) settle();
   }
@@ -440,6 +493,9 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   function hover() {
     if (held) return;
     const hit = pointer.y < ceiling ? null : bodies.find((b) => Math.hypot(pointer.x - b.x, pointer.y - b.y) < b.r) ?? null;
+    onDot = hit === dot && !!dot;
+    // Dot has no text of its own, so touching it changes nothing about the drawer.
+    if (onDot) return;
     if (active && hit !== active && Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y) < 28) return;
     // Resting on the open drawer keeps it open.
     if (active && !hit && pointer.y < ceiling) return;
@@ -465,8 +521,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const busy = !still.matches || held || bodies.some((b) =>
       Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.vr) > 1 ||
       Math.abs(b.wx) + Math.abs(b.wy) > 0.01 ||
-      Math.abs((active === b ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
-      Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || (!active && linger > 0);
+      Math.abs((active === b || (b === dot && onDot) ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
+      (b !== dot && Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01)) || (!active && linger > 0);
     if (busy && onScreen) raf = requestAnimationFrame(tick);
   }
   function wake() {
@@ -497,6 +553,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   root.addEventListener("pointerleave", (event) => {
     light.tx = light.ty = 0;
     if (event.pointerType !== "touch" && !held) active = null;
+    onDot = false;
     wake();
   }, { signal });
   root.addEventListener("focusin", wake, { signal });
@@ -511,7 +568,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   canvas.addEventListener("webglcontextrestored", () => { setup(); wake(); }, { signal });
 
   setup();
-  items.forEach((item, i) => {
+  cast.forEach((item, i) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.onload = () => {
@@ -535,7 +592,13 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    drawerHeight = info.measure(w, h * 0.5);
+    const short = Math.min(w, h);
+    if (dot) {
+      dot.target = dotRadius = Math.max(27, Math.min(48, short * 0.078));
+      perch = dotRadius * 2 + short * 0.05;
+    }
+    // Always reaches lower than the mascot's spot, so that it has something to push.
+    drawerHeight = info.measure(w, perch && perch + short * 0.05, h * 0.5);
     if (ceilingGoal) ceilingGoal = drawerHeight;
     size();
     if (!placed) { scatter(); placed = true; }
@@ -553,8 +616,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
 
   return {
     shuffle() {
-      const next = randomWeights(bodies.length);
-      bodies.forEach((b, i) => (b.weight = next[i]));
+      const next = randomWeights(crowd.length);
+      crowd.forEach((b, i) => (b.weight = next[i]));
       size();
       if (still.matches) settle();
       wake();

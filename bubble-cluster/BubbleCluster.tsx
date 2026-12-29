@@ -4,7 +4,7 @@ import { useEffect, useRef, type CSSProperties, type Ref, useImperativeHandle } 
 import { createBubbles, type BubbleItem, type BubbleOptions, type Bubbles } from "./bubbles";
 
 type Props = BubbleOptions & {
-  /** Keep this array stable (a constant or useMemo): a new one restarts the scene. */
+  /** Keep this and `mascot` stable (constants or useMemo): new ones restart the scene. */
   items: BubbleItem[];
   /** Gives you shuffle(), to roll new random sizes. */
   ref?: Ref<Pick<Bubbles, "shuffle">>;
@@ -13,7 +13,7 @@ type Props = BubbleOptions & {
 };
 
 export function BubbleCluster({
-  items, ref, className, style, onSelect,
+  items, mascot, ref, className, style, onSelect,
   color, background, textColor, fill, logoSize, shine,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -26,7 +26,7 @@ export function BubbleCluster({
 
   useEffect(() => {
     const scene = createBubbles(root.current!, items, {
-      background, textColor, fill, logoSize, shine,
+      mascot, background, textColor, fill, logoSize, shine,
       color: latestColor.current,
       onSelect: (id) => select.current?.(id),
     });
@@ -35,7 +35,7 @@ export function BubbleCluster({
       bubbles.current = null;
       scene.dispose();
     };
-  }, [items, background, textColor, fill, logoSize, shine]);
+  }, [items, mascot, background, textColor, fill, logoSize, shine]);
 
   // Colour changes apply live, so the bubbles keep their sizes and places.
   useEffect(() => {

@@ -33,8 +33,8 @@ export function createInfoDrawer(root: HTMLElement, items: Info[], textColor: st
   let shown = -1;
   let height = 0;
   return {
-    /** Sizes the type for this width and returns the drawer's height. */
-    measure(width: number, limit: number) {
+    /** Sizes the type for this width and returns the drawer's height, between `least` and `limit`. */
+    measure(width: number, least: number, limit: number) {
       const size = Math.min(34, Math.max(19, width * 0.036));
       title.style.fontSize = `${size}px`;
       subtitle.style.cssText += `;font-size:${Math.max(14, size * 0.52)}px;margin-top:${size * 0.3}px`;
@@ -44,7 +44,7 @@ export function createInfoDrawer(root: HTMLElement, items: Info[], textColor: st
         fill(item);
         height = Math.max(height, text.offsetHeight);
       }
-      height = Math.min(Math.ceil(height), limit);
+      height = Math.min(Math.ceil(Math.max(height, least)), limit);
       drawer.style.height = `${height}px`;
       if (shown >= 0) fill(items[shown]);
       return height;

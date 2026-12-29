@@ -1,6 +1,6 @@
 import { BubbleCluster } from "./BubbleCluster";
-import { items } from "./items";
+import { items, mascot } from "./items";
 
 export default function App() {
-  return <BubbleCluster items={items} onSelect={(id) => console.log("open", id)} />;
+  return <BubbleCluster items={items} mascot={mascot} onSelect={(id) => console.log("open", id)} />;
 }

@@ -5,8 +5,8 @@ const js=['shader','color','info-drawer','bubbles','items','color-panel','drawer
 fs.writeFileSync(D+'demo.html',`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bubble cluster, functional</title>
-<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while a drawer with its title and subtitle drops from the top and pushes the bubbles down, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
+<title>Bubble cluster, production</title>
+<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while a drawer with its title and subtitle drops from the top and pushes the bubbles down, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. A small white character waits in its own bubble at the top and dives into the cluster on hover. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
 <style>
 body{margin:0;background:#0b0b0c}
 ${fs.readFileSync(D+'playground.css','utf8')}</style></head><body>
@@ -27,7 +27,7 @@ ${js}
 // ---- page ----
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem("bubble-color")) || {}; } catch {}
-const scene = createBubbles(document.getElementById("bubbles"), items, { color: saved });
+const scene = createBubbles(document.getElementById("bubbles"), items, { mascot, color: saved });
 createColorPanel(document.getElementById("panel"), saved, (color) => {
   scene.setColor(color);
   try { localStorage.setItem("bubble-color", JSON.stringify(color)); } catch {}

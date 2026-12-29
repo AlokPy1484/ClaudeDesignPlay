@@ -6,7 +6,7 @@ import type { Bubbles } from "./bubbles";
 import { defaultColor, type BubbleColor } from "./color";
 import { createColorPanel } from "./color-panel";
 import { createDrawer } from "./drawer";
-import { items } from "./items";
+import { items, mascot } from "./items";
 import "./playground.css";
 
 const MEASURES = ["Time", "Token"] as const;
@@ -28,7 +28,7 @@ export function Playground({ initial = defaultColor }: { initial?: Partial<Bubbl
   return (
     <main ref={root} className="playground">
       <div className="stage">
-        <BubbleCluster ref={bubbles} className="bubbles" style={{ position: "absolute", height: "100%" }} items={items} color={color} />
+        <BubbleCluster ref={bubbles} className="bubbles" style={{ position: "absolute", height: "100%" }} items={items} mascot={mascot} color={color} />
       </div>
       <aside ref={drawer} className="drawer" aria-label="Color controls">
         <button ref={handle} className="handle" type="button">Bubble color</button>

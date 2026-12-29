@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bubble cluster, functional</title>
-<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while a drawer with its title and subtitle drops from the top and pushes the bubbles down, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
+<title>Bubble cluster, production</title>
+<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while a drawer with its title and subtitle drops from the top and pushes the bubbles down, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. A small white character waits in its own bubble at the top and dives into the cluster on hover. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
 <style>
 body{margin:0;background:#0b0b0c}
 .playground{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
@@ -364,8 +364,8 @@ function createInfoDrawer(root, items, textColor) {
     let shown = -1;
     let height = 0;
     return {
-        /** Sizes the type for this width and returns the drawer's height. */
-        measure(width, limit) {
+        /** Sizes the type for this width and returns the drawer's height, between `least` and `limit`. */
+        measure(width, least, limit) {
             const size = Math.min(34, Math.max(19, width * 0.036));
             title.style.fontSize = `${size}px`;
             subtitle.style.cssText += `;font-size:${Math.max(14, size * 0.52)}px;margin-top:${size * 0.3}px`;
@@ -375,7 +375,7 @@ function createInfoDrawer(root, items, textColor) {
                 fill(item);
                 height = Math.max(height, text.offsetHeight);
             }
-            height = Math.min(Math.ceil(height), limit);
+            height = Math.min(Math.ceil(Math.max(height, least)), limit);
             drawer.style.height = `${height}px`;
             if (shown >= 0)
                 fill(items[shown]);
@@ -436,9 +436,13 @@ function createProgram(gl) {
     console.error("Bubble shader:", gl.getProgramInfoLog(program));
     return null;
 }
+const DIVE = 15000; // px/s², how hard the mascot is thrown down
+const TOP_SPEED = 1900; // px/s
 /** Fills `root` (which needs a size and position: relative) with bubbles. */
 function createBubbles(root, items, options = {}) {
-    const { background = "#0b0b0c", textColor = "#f2f2f2", fill = 0.44, logoSize = 0.42, shine = 1, onSelect } = options;
+    const { background = "#0b0b0c", textColor = "#f2f2f2", fill = 0.44, logoSize = 0.42, shine = 1, mascot, onSelect } = options;
+    // The mascot is drawn like any other bubble and always comes last.
+    const cast = mascot ? [...items, { id: "mascot", title: mascot.label, ...mascot }] : items;
     const still = matchMedia("(prefers-reduced-motion: reduce)");
     const abort = new AbortController();
     const { signal } = abort;
@@ -467,9 +471,15 @@ function createBubbles(root, items, options = {}) {
     let ceilingSpeed = 0;
     let ceilingGoal = 0;
     let linger = 0;
+    // The mascot's radius, the strip it keeps free at the top, and its dive.
+    let dotRadius = 0;
+    let perch = 0;
+    let diving = 0; // seconds of thrust left
+    let joined = 0; // seconds since it left its perch, 0 while it's there
+    let onDot = false; // the mouse is on the mascot
     let held = null;
     const weights = randomWeights(items.length);
-    const bodies = items.map((item, i) => {
+    const bodies = cast.map((item, i) => {
         // A real button over each bubble gives clicks, focus and screen readers for free.
         const button = document.createElement("button");
         button.type = "button";
@@ -480,7 +490,7 @@ function createBubbles(root, items, options = {}) {
             "position:absolute;left:0;top:0;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent";
         root.append(button);
         const body = {
-            x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, target: 0, weight: weights[i],
+            x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, target: 0, weight: weights[i] ?? 0,
             qx: 0, qy: 0, wx: 0, wy: 0, hover: 0, pop: 0, wp: 0, dim: 0, seed: Math.random(),
             tint: hexToRgb(item.tint), button,
         };
@@ -491,7 +501,7 @@ function createBubbles(root, items, options = {}) {
         };
         const leave = () => { if (active === body)
             active = null; wake(); };
-        button.addEventListener("focus", () => { if (button.matches(":focus-visible"))
+        button.addEventListener("focus", () => { if (body !== dot && button.matches(":focus-visible"))
             active = body; wake(); }, { signal });
         button.addEventListener("blur", leave, { signal });
         button.addEventListener("pointerdown", (event) => {
@@ -501,7 +511,8 @@ function createBubbles(root, items, options = {}) {
             button.setPointerCapture(event.pointerId);
             button.style.cursor = "grabbing";
             Object.assign(pointer, { x: event.clientX - box.left, y: event.clientY - box.top });
-            active = body;
+            if (body !== dot)
+                active = body;
             anchor = { x: pointer.x, y: pointer.y };
             held = { body, dx: body.x - pointer.x, dy: body.y - pointer.y, moved: 0 };
             wake();
@@ -524,16 +535,28 @@ function createBubbles(root, items, options = {}) {
         }, { signal });
         return body;
     });
+    const dot = mascot ? bodies[bodies.length - 1] : null;
+    const crowd = bodies.filter((b) => b !== dot);
     // ---- Physics -----------------------------------------------------------
     /** Sizes the bubbles for the room below the drawer. They only shrink if they wouldn't fit. */
     function size() {
-        const room = height - ceilingGoal;
+        const room = height - Math.max(ceilingGoal, perch);
+        const taken = ceilingGoal ? Math.PI * dotRadius * dotRadius : 0; // the mascot needs space too
         let area = 0;
-        for (const b of bodies)
+        for (const b of crowd)
             area += Math.PI * b.weight * b.weight;
-        const scale = Math.min(Math.sqrt((width * height * fill) / area), Math.sqrt((width * room * Math.max(fill, 0.56)) / area), Math.min(Math.min(width, height) * 0.36, room * 0.42) / Math.max(...bodies.map((b) => b.weight)));
-        for (const b of bodies)
+        const scale = Math.min(Math.sqrt((width * height * fill) / area), Math.sqrt((width * room * Math.max(fill, 0.56) - taken) / area), Math.min(Math.min(width, height) * 0.36, room * 0.42) / Math.max(...crowd.map((b) => b.weight)));
+        for (const b of crowd)
             b.target = b.weight * scale;
+    }
+    /** Bigger bubbles are heavier. The mascot is small, so it gets extra weight to plough through. */
+    function mass(b) {
+        if (held?.body === b)
+            return 1e9;
+        const area = b.r * b.r + 1;
+        if (b !== dot)
+            return area;
+        return area * (diving ? 14 : joined ? 1 : 5);
     }
     function step(dt) {
         const gap = Math.min(width, height) * 0.012;
@@ -547,20 +570,38 @@ function createBubbles(root, items, options = {}) {
             ceilingSpeed += ((ceilingGoal - ceiling) * 190 - ceilingSpeed * 27) * dt;
             ceiling = Math.max(0, ceiling + ceilingSpeed * dt);
         }
+        const floor = Math.max(ceiling, perch); // how high the crowd may rise
+        const middle = (floor + height) / 2;
+        diving = Math.max(0, diving - dt);
+        if (joined)
+            joined += dt;
         for (const b of bodies) {
             b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
             b.r = Math.max(0, b.r + b.vr * dt);
-            const on = active === b ? 1 : 0;
+            const on = active === b || (b === dot && onDot) ? 1 : 0;
+            const faded = active && !on && (b !== dot || joined > 0.9) ? 1 : 0; // Dot stays lit for its dive
             b.hover += (on - b.hover) * Math.min(1, dt * 9);
-            b.dim += ((active && !on ? 1 : 0) - b.dim) * Math.min(1, dt * 9);
+            b.dim += (faded - b.dim) * Math.min(1, dt * 9);
             // Loose enough to overshoot, which is what makes it a pop.
             b.wp += ((on - b.pop) * 420 - b.wp * (still.matches ? 41 : 15)) * dt;
             b.pop += b.wp * dt;
             let ax = (width / 2 - b.x) * pullX;
-            let ay = ((ceiling + height) / 2 - b.y) * pullY;
+            let ay = (middle - b.y) * pullY;
             if (!still.matches && !on) {
                 ax += Math.sin(clock * 0.5 + b.seed * 50) * 26;
                 ay += Math.cos(clock * 0.43 + b.seed * 90) * 26;
+            }
+            if (b === dot && !joined) {
+                // Back up to its perch, where it bobs a little.
+                const bob = still.matches ? 0 : Math.sin(clock * 1.7) * 90;
+                ax = (width / 2 - b.x) * 60 - b.vx * 9;
+                ay = (perch / 2 - b.y) * 60 - b.vy * 9 + bob;
+            }
+            else if (b === dot && diving) {
+                ax = (width / 2 - b.x) * 40;
+                ay = b.vy < TOP_SPEED ? DIVE : 0;
+                if (b.y > middle)
+                    diving = 0;
             }
             if (held?.body === b) {
                 ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
@@ -592,8 +633,8 @@ function createBubbles(root, items, options = {}) {
                     continue;
                 const nx = dx / dist;
                 const ny = dy / dist;
-                const ma = held?.body === a ? 1e9 : a.r * a.r + 1;
-                const mb = held?.body === b ? 1e9 : b.r * b.r + 1;
+                const ma = mass(a);
+                const mb = mass(b);
                 const share = mb / (ma + mb);
                 a.x -= nx * overlap * share * 0.5;
                 a.y -= ny * overlap * share * 0.5;
@@ -607,7 +648,7 @@ function createBubbles(root, items, options = {}) {
                 b.vx += nx * closing * (1 - share) * 1.2;
                 b.vy += ny * closing * (1 - share) * 1.2;
                 // Flatten both along the line of the hit.
-                const dent = Math.min(1.6, closing / 260);
+                const dent = Math.min(b === dot ? 3.2 : 1.6, closing / 260);
                 const cx = (nx * nx - ny * ny) * dent;
                 const cy = 2 * nx * ny * dent;
                 a.wx -= cx * share;
@@ -626,13 +667,15 @@ function createBubbles(root, items, options = {}) {
                 b.x = width - m;
                 b.vx = -Math.abs(b.vx) * 0.3;
             }
-            if (b.y < ceiling + m) {
+            const top = b === dot ? ceiling : floor;
+            const push = top === ceiling ? Math.max(0, ceilingSpeed) : 0;
+            if (b.y < top + m) {
                 // The drawer's edge is a moving wall: it shoves the bubble down and flattens it.
-                const hit = Math.max(0, ceilingSpeed) - b.vy;
-                b.y = ceiling + m;
+                const hit = push - b.vy;
+                b.y = top + m;
                 if (hit > 0) {
                     b.wx += Math.min(1.2, hit / 400);
-                    b.vy = Math.max(Math.abs(b.vy) * 0.3, ceilingSpeed);
+                    b.vy = Math.max(Math.abs(b.vy) * 0.3, push);
                 }
             }
             if (b.y > height - m) {
@@ -642,7 +685,11 @@ function createBubbles(root, items, options = {}) {
         }
     }
     function scatter() {
-        bodies.forEach((b, i) => {
+        if (dot) {
+            dot.x = width / 2;
+            dot.y = perch / 2;
+        }
+        crowd.forEach((b, i) => {
             const angle = i * 2.4 + b.seed;
             b.x = width / 2 + Math.cos(angle) * width * 0.3;
             b.y = height / 2 + Math.sin(angle) * height * 0.3;
@@ -659,7 +706,7 @@ function createBubbles(root, items, options = {}) {
     const data = new Float32Array(bodies.length * STRIDE);
     let gl = null;
     let uniforms = {};
-    const images = items.map(() => null);
+    const images = cast.map(() => null);
     function setup() {
         gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
         const program = gl && !gl.isContextLost() ? createProgram(gl) : null;
@@ -687,7 +734,7 @@ function createBubbles(root, items, options = {}) {
             gl.vertexAttribDivisor(i, 1);
         });
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
-        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, LOGO_PX, LOGO_PX, Math.max(1, items.length));
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, LOGO_PX, LOGO_PX, Math.max(1, cast.length));
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -745,16 +792,17 @@ function createBubbles(root, items, options = {}) {
             root.style.background = background;
         bodies.forEach((b, i) => {
             b.button.style.background = on
-                ? `url("${items[i].logo.replace(/"/g, "%22")}") center/42% no-repeat, radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${items[i].tint}66 100%)`
+                ? `url("${cast[i].logo.replace(/"/g, "%22")}") center/42% no-repeat, radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${cast[i].tint}66 100%)`
                 : "none";
         });
     }
     function draw() {
+        // The mascot's logo is drawn larger, because its face has to read at a small size.
         bodies.forEach((b, i) => {
             const light = color.glow === "off" ? 0 : color.glowAmount;
             const glow = (color.glow === "custom" ? glowing : b.tint).map((v) => v * light);
             const paint = color.mode === "logo" ? b.tint : single;
-            data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop, b.dim], i * STRIDE);
+            data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop + (b === dot ? 0.75 : 0), b.dim], i * STRIDE);
             b.button.style.width = b.button.style.height = `${b.r * 2}px`;
             b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
         });
@@ -779,6 +827,12 @@ function createBubbles(root, items, options = {}) {
         if (goal === ceilingGoal)
             return;
         ceilingGoal = goal;
+        joined = goal ? 1e-6 : 0;
+        diving = goal && !still.matches ? 0.5 : 0;
+        if (dot && diving) {
+            dot.vy = 700; // starts fast, and stretches as it goes
+            dot.wx -= 2;
+        }
         size();
         if (still.matches)
             settle();
@@ -791,6 +845,10 @@ function createBubbles(root, items, options = {}) {
         if (held)
             return;
         const hit = pointer.y < ceiling ? null : bodies.find((b) => Math.hypot(pointer.x - b.x, pointer.y - b.y) < b.r) ?? null;
+        onDot = hit === dot && !!dot;
+        // Dot has no text of its own, so touching it changes nothing about the drawer.
+        if (onDot)
+            return;
         if (active && hit !== active && Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y) < 28)
             return;
         // Resting on the open drawer keeps it open.
@@ -818,8 +876,8 @@ function createBubbles(root, items, options = {}) {
         // With reduced motion, only keep going while something is responding to the person.
         const busy = !still.matches || held || bodies.some((b) => Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.vr) > 1 ||
             Math.abs(b.wx) + Math.abs(b.wy) > 0.01 ||
-            Math.abs((active === b ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
-            Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || (!active && linger > 0);
+            Math.abs((active === b || (b === dot && onDot) ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
+            (b !== dot && Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01)) || (!active && linger > 0);
         if (busy && onScreen)
             raf = requestAnimationFrame(tick);
     }
@@ -855,6 +913,7 @@ function createBubbles(root, items, options = {}) {
         light.tx = light.ty = 0;
         if (event.pointerType !== "touch" && !held)
             active = null;
+        onDot = false;
         wake();
     }, { signal });
     root.addEventListener("focusin", wake, { signal });
@@ -867,7 +926,7 @@ function createBubbles(root, items, options = {}) {
     }, { signal });
     canvas.addEventListener("webglcontextrestored", () => { setup(); wake(); }, { signal });
     setup();
-    items.forEach((item, i) => {
+    cast.forEach((item, i) => {
         const image = new Image();
         image.crossOrigin = "anonymous";
         image.onload = () => {
@@ -895,7 +954,13 @@ function createBubbles(root, items, options = {}) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
-        drawerHeight = info.measure(w, h * 0.5);
+        const short = Math.min(w, h);
+        if (dot) {
+            dot.target = dotRadius = Math.max(27, Math.min(48, short * 0.078));
+            perch = dotRadius * 2 + short * 0.05;
+        }
+        // Always reaches lower than the mascot's spot, so that it has something to push.
+        drawerHeight = info.measure(w, perch && perch + short * 0.05, h * 0.5);
         if (ceilingGoal)
             ceilingGoal = drawerHeight;
         size();
@@ -916,8 +981,8 @@ function createBubbles(root, items, options = {}) {
     visible.observe(root);
     return {
         shuffle() {
-            const next = randomWeights(bodies.length);
-            bodies.forEach((b, i) => (b.weight = next[i]));
+            const next = randomWeights(crowd.length);
+            crowd.forEach((b, i) => (b.weight = next[i]));
             size();
             if (still.matches)
                 settle();
@@ -944,9 +1009,9 @@ function createBubbles(root, items, options = {}) {
 
 // ---- items.ts ----
 // Logo paths for GitHub, Notion, Unstop and Rocket.Chat are from Simple Icons (CC0).
-// The Accord Project mark and the check are redrawn from the screenshot.
-const svg = (box, body) => "data:image/svg+xml," +
-    encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 ${box} ${box}">${body}</svg>`);
+// The Accord Project mark and the check are redrawn from the screenshot, and so is Dot.
+const svg = (box, body, corner = "0 0") => "data:image/svg+xml," +
+    encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="${corner} ${box} ${box}">${body}</svg>`);
 const github = svg(24, `<path fill="#fff" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>`);
 const notion = svg(24, `<path fill="#fff" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/>`);
 const unstop = svg(24, `<circle cx="12" cy="12" r="11.5" fill="#fff"/><path fill="#1c4980" d="M12 0C5.394 0 0 5.394 0 12s5.394 12 12 12 12-5.394 12-12S18.606 0 12 0Zm-1.2 16.86H8.303v-1.127c-.715 1.091-1.588 1.552-2.897 1.552-2.085 0-3.248-1.2-3.248-3.333V7.248h2.509v6.182c0 1.164.533 1.722 1.6 1.722 1.224 0 2.012-.752 2.012-1.891V7.236h2.509v9.625zm8.533 0v-5.939c0-1.14-.533-1.721-1.6-1.721-1.224 0-2.012.752-2.012 1.89v5.77h-2.509V7.237h2.497V8.63c.715-1.09 1.588-1.551 2.897-1.551 2.085 0 3.249 1.2 3.249 3.333v6.449z"/>`);
@@ -990,6 +1055,16 @@ const items = [
         subtitle: "Two contributors report successful tests; scope clarification drafted for latest review.",
     },
 ];
+// Six round lobes, lit from the top left.
+const lobes = [[400, 225, 155], [600, 285, 160], [655, 480, 160], [505, 635, 155], [305, 580, 158], [250, 375, 158], [453, 430, 235]]
+    .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`)
+    .join("");
+const dot = svg(736, `<defs>
+<linearGradient id="a" gradientUnits="userSpaceOnUse" x1="230" y1="130" x2="640" y2="790"><stop stop-color="#f3f5fd"/><stop offset=".55" stop-color="#e6eaf8"/><stop offset="1" stop-color="#c9d1ec"/></linearGradient>
+<radialGradient id="b" gradientUnits="userSpaceOnUse" cx="262" cy="226" r="150"><stop stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="c" cx=".4" cy=".25" r=".6"><stop stop-color="#4a4a4e"/><stop offset="1" stop-color="#121214"/></radialGradient></defs>
+<g fill="url(#a)">${lobes}</g><g fill="url(#b)">${lobes}</g><g fill="url(#c)"><ellipse cx="380" cy="358" rx="37" ry="55"/><ellipse cx="525" cy="358" rx="37" ry="55"/></g>`, "86 62");
+const mascot = { label: "Dot", logo: dot, tint: "#cfd8ff" };
 
 // ---- color-panel.ts ----
 const MODE_OPTIONS = [
@@ -1303,7 +1378,7 @@ function createDrawer(root, sheet, handle, content) {
 // ---- page ----
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem("bubble-color")) || {}; } catch {}
-const scene = createBubbles(document.getElementById("bubbles"), items, { color: saved });
+const scene = createBubbles(document.getElementById("bubbles"), items, { mascot, color: saved });
 createColorPanel(document.getElementById("panel"), saved, (color) => {
   scene.setColor(color);
   try { localStorage.setItem("bubble-color", JSON.stringify(color)); } catch {}
