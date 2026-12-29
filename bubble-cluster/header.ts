@@ -45,32 +45,32 @@ export function createHeader(root: HTMLElement, name: string, actions: HeaderAct
     icon(20, `<g fill="#fff"><circle cx="3" cy="10" r="2.15"/><circle cx="10" cy="10" r="2.15"/><circle cx="17" cy="10" r="2.15"/></g>`),
     actions.onMenu,
   );
-  const fade = "transition:opacity .16s,scale .16s;";
   const edit = button(
     `Edit ${name}`,
-    `${fade}left:0;top:0;width:28px;height:28px;border-radius:50%;background:#212121`,
+    `left:0;top:0;width:28px;height:28px;border-radius:50%;background:#212121`,
     icon(28, `<g transform="rotate(45 14 14)" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="M10.9 8.1a3.1 3.1 0 0 1 6.2 0v9.7c0 1.6-1.5 3.4-3.1 5.6-1.6-2.2-3.1-4-3.1-5.6zM10.9 9.6h6.2"/></g>`),
     actions.onEdit,
   );
   const title = document.createElement("div");
   title.textContent = name;
   title.setAttribute("aria-hidden", "true"); // the mascot's own button already says it
-  title.style.cssText = `${fade}position:absolute;left:0;right:0;text-align:center;font-size:20px;font-weight:600;line-height:24px;color:#fff;pointer-events:none`;
+  title.style.cssText = `transition:opacity .16s,scale .16s;position:absolute;left:0;right:0;text-align:center;font-size:20px;font-weight:600;line-height:24px;color:#fff;pointer-events:none`;
   root.append(title);
 
   let visible = true;
   return {
-    /** Follows the mascot, whose bare logo is `scale` times its normal size. */
-    place(x: number, y: number, scale: number, show: boolean) {
+    /**
+     * The edit button stays on the mascot wherever it goes; `scale` is the logo's current size
+     * and `ride` the button's opacity. The name belongs to the perch, sized by `perch`.
+     */
+    place(x: number, y: number, scale: number, ride: number, perch: number, show: boolean) {
       edit.style.transform = `translate(${x + 28 * scale - 14}px, ${y + 26 * scale - 14}px)`;
-      title.style.top = `${(HEADER.mascotY + 30) * scale + 15.5}px`;
-      title.style.left = "0";
+      title.style.top = `${(HEADER.mascotY + 30) * perch + 15.5}px`;
+      edit.style.opacity = String(ride);
       if (show === visible) return;
       visible = show;
-      for (const node of [edit, title]) {
-        node.style.opacity = show ? "1" : "0";
-        node.style.scale = show ? "1" : ".7";
-      }
+      title.style.opacity = show ? "1" : "0";
+      title.style.scale = show ? "1" : ".7";
       edit.disabled = !show;
       edit.style.pointerEvents = show ? "auto" : "none";
     },

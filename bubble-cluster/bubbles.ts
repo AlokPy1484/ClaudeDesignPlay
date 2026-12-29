@@ -138,6 +138,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   let diving = 0; // seconds of thrust left
   const aim = { x: 0, y: 0 }; // where this dive is headed, somewhere else each time
   let joined = 0; // seconds since it left its perch, 0 while it's there
+  let ride = 1; // opacity of the edit button, which travels on the mascot for a while
   let skin = 0; // 0 = just the mascot's logo, 1 = its bubble is fully there
   let onDot = false; // the mouse is on the mascot
   let held: { body: Body; dx: number; dy: number; moved: number } | null = null;
@@ -258,6 +259,10 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const middle = (floor + height) / 2;
     diving = Math.max(0, diving - dt);
     if (joined) joined += dt;
+    // The button makes the first part of the trip fully visible. Slow dives stretch that out.
+    const pace = Math.min(1, color.mascotSpeed);
+    if (!joined && skin < 0.4) ride = Math.min(1, ride + dt * 5);
+    else if (!joined || joined > 0.14 / pace) ride = Math.max(0, ride - dt * 4.5 * pace);
     if (dot) {
       dot.target = joined ? dotRadius : perchRadius;
       // The bubble forms the moment the dive starts, and melts away again near the perch.
@@ -503,7 +508,11 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
     info.place(ceiling);
-    if (dot && header) header.place(dot.x, dot.y, dot.r / HEADER.mascotRadius, !joined && skin < 0.4);
+    if (dot && header) {
+      // The logo shrinks as the bubble forms around it, and the button keeps to its edge.
+      const logo = (1 + 0.34 * 1.85 * (1 - skin)) / (1 + 0.34 * 1.85);
+      header.place(dot.x, dot.y, dot.r / HEADER.mascotRadius * logo, ride, perchRadius / HEADER.mascotRadius, !joined && skin < 0.4);
+    }
     if (!gl) return;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
