@@ -5,23 +5,26 @@
 <meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while a drawer with its title and subtitle drops from the top and pushes the bubbles down, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
 <style>
 body{margin:0;background:#0b0b0c}
-.playground{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
+.playground{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
 .playground *{box-sizing:border-box}
 .playground [hidden]{display:none!important}
 .playground .stage{position:relative;overflow:hidden;min-height:0}
 .playground .bubbles{position:absolute;inset:0;overflow:hidden}
 .playground .bubbles button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.playground .shuffle{position:absolute;right:16px;bottom:16px}
+.playground .measure{position:absolute;z-index:1;right:356px;bottom:16px;display:flex;padding:4px;border-radius:24px;background:#242427}
+.playground .measure button{min-width:76px;min-height:36px;padding:0 16px;border:0;border-radius:20px;background:none;color:#c4c4ca;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:background-color .2s,color .2s}
+.playground .measure button:hover{color:#fff}
+.playground .measure button[aria-pressed=true]{background:#ededed;color:#111}
 .drawer{display:flex;flex-direction:column;min-height:0;background:#161618}
 .drawer .handle{display:none}
 .panel{flex:1;min-height:0;overflow-y:auto;padding:20px}
 .panel h1{margin:0 0 14px;font-size:20px;line-height:1.2}
 .panel h2{margin:26px 0 10px;font-size:15px}
-.panel button,.playground .shuffle{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#2a2a2e;color:inherit;font:inherit;font-size:14px;cursor:pointer}
-.panel button:hover,.playground .shuffle:hover{background:#3a3a40}
+.panel button{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#2a2a2e;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.panel button:hover{background:#3a3a40}
 .panel button[aria-pressed=true]{background:#ededed;color:#111}
 .panel button:disabled{opacity:.35;cursor:default}
-.panel :focus-visible,.playground .shuffle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.panel :focus-visible,.playground .measure :focus-visible{outline:2px solid #fff;outline-offset:2px}
 .panel .presets,.panel .actions{display:flex;flex-wrap:wrap;gap:8px}
 .panel .actions{margin-top:12px}
 .panel>.actions{margin-top:26px}
@@ -47,7 +50,7 @@ body{margin:0;background:#0b0b0c}
 .panel textarea{width:100%;margin-top:12px;padding:10px;border:1px solid #3a3a40;border-radius:8px;background:#0f0f11;color:inherit;font:13px/1.4 ui-monospace,Menlo,monospace}
 /* On a phone the controls are a drawer that slides down until only its handle shows. */
 @media(max-width:760px){
-  .playground{--peek:calc(60px + env(safe-area-inset-bottom,0px));--sheet:54vh;--sheet:54dvh;display:block;position:relative;overflow:hidden}
+  .playground{--peek:calc(60px + env(safe-area-inset-bottom,0px));--sheet:54vh;--sheet:54dvh;display:block;overflow:hidden}
   .playground .stage{height:calc(100% - var(--sheet))}
   .playground[data-drawer=closed] .stage{height:calc(100% - var(--peek))}
   .drawer{position:absolute;inset:auto 0 0;height:var(--sheet);border-radius:20px 20px 0 0;overflow:hidden;transition:transform .38s cubic-bezier(.2,.85,.25,1)}
@@ -57,7 +60,10 @@ body{margin:0;background:#0b0b0c}
   .drawer .handle:focus-visible{outline:2px solid #fff;outline-offset:-4px;border-radius:20px}
   .panel{padding-top:4px;overscroll-behavior:contain}
   .panel h1{display:none}
-  .panel button,.playground .shuffle{min-height:44px;border-radius:22px}
+  .panel button{min-height:44px;border-radius:22px}
+  .playground .measure button{min-height:44px;border-radius:22px}
+  /* Rides on the drawer's header, so it never covers a bubble. */
+  .playground .measure{inset:10px 14px auto auto;padding:2px;border-radius:24px}
   .panel .remove{width:44px}
   .panel .choice span{min-height:42px}
   .panel input[type=text],.panel textarea{font-size:16px}
@@ -65,9 +71,13 @@ body{margin:0;background:#0b0b0c}
 @media(max-width:760px) and (prefers-reduced-motion:reduce){.drawer{transition:none}}
 </style></head><body>
 <main class="playground" id="playground">
-<div class="stage"><div class="bubbles" id="bubbles"></div><button class="shuffle" id="shuffle" type="button">Shuffle sizes</button></div>
+<div class="stage"><div class="bubbles" id="bubbles"></div></div>
 <aside class="drawer" id="drawer" aria-label="Color controls">
 <button class="handle" id="handle" type="button">Bubble color</button>
+<div class="measure" id="measure" role="group" aria-label="Size bubbles by">
+<button type="button" aria-pressed="true">Time</button>
+<button type="button" aria-pressed="false">Token</button>
+</div>
 <div class="panel" id="panel"></div>
 </aside>
 </main>
@@ -124,6 +134,7 @@ uniform float variation;
 uniform float contrast;
 uniform float shine;
 uniform float logoSize;
+uniform float dim;          // how far the other bubbles fade while one is active
 in vec2 disc;
 in float radius;
 flat in vec4 info;
@@ -250,7 +261,7 @@ void main(){
   // A grain too fine to see, which stops dark gradients from banding.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   // While another bubble is active this one fades back a little.
-  color = vec4(c, max(logo.a, body)) * edge * (1.0 - 0.5 * info.w);
+  color = vec4(c, max(logo.a, body)) * edge * (1.0 - dim * info.w);
 }`;
 
 // ---- color.ts ----
@@ -265,6 +276,7 @@ const defaultColor = {
     amount: 0.85, strength: 1, spread: 0.38, center: 0.15, saturation: 1,
     bands: 1, angle: 0, swirl: 0.4, speed: 0.22, shift: 0, variation: 0, contrast: 0.5,
     glow: "logo", glowColor: "#4d8dff", glowAmount: 1,
+    dim: 0.5,
 };
 const evenly = (...colors) => colors.map((color, i) => ({ color, at: +(i / colors.length).toFixed(2) }));
 /** Each one is only what differs from the defaults. */
@@ -660,7 +672,7 @@ function createBubbles(root, items, options = {}) {
         gl.useProgram(program);
         uniforms = Object.fromEntries([
             "view", "light", "shine", "logoSize", "logos", "gradient", "flow", "mode", "amount", "strength", "spread",
-            "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast",
+            "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast", "dim",
         ].map((n) => [n, gl.getUniformLocation(program, n)]));
         gl.uniform1f(uniforms.shine, shine);
         gl.uniform1f(uniforms.logoSize, logoSize);
@@ -703,7 +715,7 @@ function createBubbles(root, items, options = {}) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, row.length / 4, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, row);
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform1i(uniforms.mode, MODES[color.mode]);
-        for (const key of ["amount", "strength", "spread", "saturation", "bands", "swirl", "shift", "variation", "contrast"]) {
+        for (const key of ["amount", "strength", "spread", "saturation", "bands", "swirl", "shift", "variation", "contrast", "dim"]) {
             gl.uniform1f(uniforms[key], color[key]);
         }
         gl.uniform1f(uniforms.middle, color.center);
@@ -1000,6 +1012,9 @@ const PATTERN = [
     { key: "swirl", label: "Swirl", hint: "How wavy the bands are.", max: 1.5 },
     { key: "speed", label: "Flow speed", hint: "0 freezes the colors.", max: 1.5 },
 ];
+const HOVER = {
+    key: "dim", label: "Fade other bubbles", hint: "While you hover one. 0 leaves them as they are, 1 hides them.", max: 1,
+};
 function el(tag, props = {}, ...kids) {
     const node = document.createElement(tag);
     Object.assign(node, props);
@@ -1072,9 +1087,9 @@ function createColorPanel(root, start, onChange) {
     const presetRow = el("div", { className: "presets" });
     for (const [name, preset] of Object.entries(presets)) {
         const button = el("button", { type: "button" }, name);
-        button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset })));
+        button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset, dim: color.dim }))); // a palette, so it leaves the hover alone
         syncs.push(() => {
-            const target = { ...defaultColor, ...preset };
+            const target = { ...defaultColor, ...preset, dim: color.dim };
             const same = Object.keys(target).every((k) => JSON.stringify(target[k]) === JSON.stringify(color[k]));
             button.setAttribute("aria-pressed", String(same));
         });
@@ -1174,7 +1189,7 @@ function createColorPanel(root, start, onChange) {
     });
     const reset = el("button", { type: "button" }, "Reset");
     reset.addEventListener("click", () => set(structuredClone(defaultColor)));
-    root.replaceChildren(el("h1", {}, "Bubble color"), presetRow, el("h2", {}, "Color source"), choice("Color source", MODE_OPTIONS, () => color.mode, (mode) => set({ mode })), oneRow, gradient, el("h2", {}, "Amount"), ...AMOUNT.map(slider), el("h2", {}, "Pattern"), ...PATTERN.map(slider), el("h2", {}, "Inner glow"), choice("Inner glow", GLOWS, () => color.glow, (value) => set({ glow: value })), glowRow, glowAmount, el("div", { className: "actions" }, copy, reset), code);
+    root.replaceChildren(el("h1", {}, "Bubble color"), presetRow, el("h2", {}, "Color source"), choice("Color source", MODE_OPTIONS, () => color.mode, (mode) => set({ mode })), oneRow, gradient, el("h2", {}, "Amount"), ...AMOUNT.map(slider), el("h2", {}, "Pattern"), ...PATTERN.map(slider), el("h2", {}, "Inner glow"), choice("Inner glow", GLOWS, () => color.glow, (value) => set({ glow: value })), glowRow, glowAmount, el("h2", {}, "Hover"), slider(HOVER), el("div", { className: "actions" }, copy, reset), code);
     sync();
 }
 
@@ -1294,6 +1309,13 @@ createColorPanel(document.getElementById("panel"), saved, (color) => {
   try { localStorage.setItem("bubble-color", JSON.stringify(color)); } catch {}
 });
 createDrawer(...["playground", "drawer", "handle", "panel"].map((id) => document.getElementById(id)));
-document.getElementById("shuffle").addEventListener("click", () => scene.shuffle());
+// Placeholder: both roll random sizes until there is real time and token data.
+const measures = [...document.querySelectorAll("#measure button")];
+for (const button of measures) {
+  button.addEventListener("click", () => {
+    for (const other of measures) other.setAttribute("aria-pressed", String(other === button));
+    scene.shuffle();
+  });
+}
 }
 </script></body></html>

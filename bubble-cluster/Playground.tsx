@@ -9,9 +9,12 @@ import { createDrawer } from "./drawer";
 import { items } from "./items";
 import "./playground.css";
 
+const MEASURES = ["Time", "Token"] as const;
+
 /** The bubbles next to a form for every colour setting. "Copy settings" gives you the `color` prop. */
 export function Playground({ initial = defaultColor }: { initial?: Partial<BubbleColor> }) {
   const [color, setColor] = useState<Partial<BubbleColor>>(initial);
+  const [measure, setMeasure] = useState<(typeof MEASURES)[number]>("Time");
   const root = useRef<HTMLElement>(null);
   const drawer = useRef<HTMLElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
@@ -26,10 +29,25 @@ export function Playground({ initial = defaultColor }: { initial?: Partial<Bubbl
     <main ref={root} className="playground">
       <div className="stage">
         <BubbleCluster ref={bubbles} className="bubbles" style={{ position: "absolute", height: "100%" }} items={items} color={color} />
-        <button className="shuffle" type="button" onClick={() => bubbles.current?.shuffle()}>Shuffle sizes</button>
       </div>
       <aside ref={drawer} className="drawer" aria-label="Color controls">
         <button ref={handle} className="handle" type="button">Bubble color</button>
+        {/* Placeholder: both roll random sizes until there is real time and token data. */}
+        <div className="measure" role="group" aria-label="Size bubbles by">
+          {MEASURES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={name === measure}
+              onClick={() => {
+                setMeasure(name);
+                bubbles.current?.shuffle();
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
         <div ref={panel} className="panel" />
       </aside>
     </main>

@@ -11,9 +11,13 @@ fs.writeFileSync(D+'demo.html',`<!DOCTYPE html>
 body{margin:0;background:#0b0b0c}
 ${fs.readFileSync(D+'playground.css','utf8')}</style></head><body>
 <main class="playground" id="playground">
-<div class="stage"><div class="bubbles" id="bubbles"></div><button class="shuffle" id="shuffle" type="button">Shuffle sizes</button></div>
+<div class="stage"><div class="bubbles" id="bubbles"></div></div>
 <aside class="drawer" id="drawer" aria-label="Color controls">
 <button class="handle" id="handle" type="button">Bubble color</button>
+<div class="measure" id="measure" role="group" aria-label="Size bubbles by">
+<button type="button" aria-pressed="true">Time</button>
+<button type="button" aria-pressed="false">Token</button>
+</div>
 <div class="panel" id="panel"></div>
 </aside>
 </main>
@@ -29,7 +33,14 @@ createColorPanel(document.getElementById("panel"), saved, (color) => {
   try { localStorage.setItem("bubble-color", JSON.stringify(color)); } catch {}
 });
 createDrawer(...["playground", "drawer", "handle", "panel"].map((id) => document.getElementById(id)));
-document.getElementById("shuffle").addEventListener("click", () => scene.shuffle());
+// Placeholder: both roll random sizes until there is real time and token data.
+const measures = [...document.querySelectorAll("#measure button")];
+for (const button of measures) {
+  button.addEventListener("click", () => {
+    for (const other of measures) other.setAttribute("aria-pressed", String(other === button));
+    scene.shuffle();
+  });
+}
 }
 </script></body></html>
 `);

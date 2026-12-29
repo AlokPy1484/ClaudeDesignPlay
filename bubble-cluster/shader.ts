@@ -50,6 +50,7 @@ uniform float variation;
 uniform float contrast;
 uniform float shine;
 uniform float logoSize;
+uniform float dim;          // how far the other bubbles fade while one is active
 in vec2 disc;
 in float radius;
 flat in vec4 info;
@@ -176,5 +177,5 @@ void main(){
   // A grain too fine to see, which stops dark gradients from banding.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   // While another bubble is active this one fades back a little.
-  color = vec4(c, max(logo.a, body)) * edge * (1.0 - 0.5 * info.w);
+  color = vec4(c, max(logo.a, body)) * edge * (1.0 - dim * info.w);
 }`;

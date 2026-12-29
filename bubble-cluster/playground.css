@@ -1,20 +1,23 @@
-.playground{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
+.playground{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
 .playground *{box-sizing:border-box}
 .playground [hidden]{display:none!important}
 .playground .stage{position:relative;overflow:hidden;min-height:0}
 .playground .bubbles{position:absolute;inset:0;overflow:hidden}
 .playground .bubbles button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.playground .shuffle{position:absolute;right:16px;bottom:16px}
+.playground .measure{position:absolute;z-index:1;right:356px;bottom:16px;display:flex;padding:4px;border-radius:24px;background:#242427}
+.playground .measure button{min-width:76px;min-height:36px;padding:0 16px;border:0;border-radius:20px;background:none;color:#c4c4ca;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:background-color .2s,color .2s}
+.playground .measure button:hover{color:#fff}
+.playground .measure button[aria-pressed=true]{background:#ededed;color:#111}
 .drawer{display:flex;flex-direction:column;min-height:0;background:#161618}
 .drawer .handle{display:none}
 .panel{flex:1;min-height:0;overflow-y:auto;padding:20px}
 .panel h1{margin:0 0 14px;font-size:20px;line-height:1.2}
 .panel h2{margin:26px 0 10px;font-size:15px}
-.panel button,.playground .shuffle{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#2a2a2e;color:inherit;font:inherit;font-size:14px;cursor:pointer}
-.panel button:hover,.playground .shuffle:hover{background:#3a3a40}
+.panel button{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#2a2a2e;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.panel button:hover{background:#3a3a40}
 .panel button[aria-pressed=true]{background:#ededed;color:#111}
 .panel button:disabled{opacity:.35;cursor:default}
-.panel :focus-visible,.playground .shuffle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.panel :focus-visible,.playground .measure :focus-visible{outline:2px solid #fff;outline-offset:2px}
 .panel .presets,.panel .actions{display:flex;flex-wrap:wrap;gap:8px}
 .panel .actions{margin-top:12px}
 .panel>.actions{margin-top:26px}
@@ -40,7 +43,7 @@
 .panel textarea{width:100%;margin-top:12px;padding:10px;border:1px solid #3a3a40;border-radius:8px;background:#0f0f11;color:inherit;font:13px/1.4 ui-monospace,Menlo,monospace}
 /* On a phone the controls are a drawer that slides down until only its handle shows. */
 @media(max-width:760px){
-  .playground{--peek:calc(60px + env(safe-area-inset-bottom,0px));--sheet:54vh;--sheet:54dvh;display:block;position:relative;overflow:hidden}
+  .playground{--peek:calc(60px + env(safe-area-inset-bottom,0px));--sheet:54vh;--sheet:54dvh;display:block;overflow:hidden}
   .playground .stage{height:calc(100% - var(--sheet))}
   .playground[data-drawer=closed] .stage{height:calc(100% - var(--peek))}
   .drawer{position:absolute;inset:auto 0 0;height:var(--sheet);border-radius:20px 20px 0 0;overflow:hidden;transition:transform .38s cubic-bezier(.2,.85,.25,1)}
@@ -50,7 +53,10 @@
   .drawer .handle:focus-visible{outline:2px solid #fff;outline-offset:-4px;border-radius:20px}
   .panel{padding-top:4px;overscroll-behavior:contain}
   .panel h1{display:none}
-  .panel button,.playground .shuffle{min-height:44px;border-radius:22px}
+  .panel button{min-height:44px;border-radius:22px}
+  .playground .measure button{min-height:44px;border-radius:22px}
+  /* Rides on the drawer's header, so it never covers a bubble. */
+  .playground .measure{inset:10px 14px auto auto;padding:2px;border-radius:24px}
   .panel .remove{width:44px}
   .panel .choice span{min-height:42px}
   .panel input[type=text],.panel textarea{font-size:16px}

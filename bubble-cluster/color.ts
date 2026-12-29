@@ -42,6 +42,9 @@ export type BubbleColor = {
   glow: "logo" | "custom" | "off";
   glowColor: string;
   glowAmount: number;
+
+  /** How far the other bubbles fade while one is hovered. 0 = not at all, 1 = gone. */
+  dim: number;
 };
 
 export const defaultColor: BubbleColor = {
@@ -55,6 +58,7 @@ export const defaultColor: BubbleColor = {
   amount: 0.85, strength: 1, spread: 0.38, center: 0.15, saturation: 1,
   bands: 1, angle: 0, swirl: 0.4, speed: 0.22, shift: 0, variation: 0, contrast: 0.5,
   glow: "logo", glowColor: "#4d8dff", glowAmount: 1,
+  dim: 0.5,
 };
 
 const evenly = (...colors: string[]) => colors.map((color, i) => ({ color, at: +(i / colors.length).toFixed(2) }));

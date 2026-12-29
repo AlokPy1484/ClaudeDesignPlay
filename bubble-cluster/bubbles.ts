@@ -319,7 +319,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     uniforms = Object.fromEntries(
       [
         "view", "light", "shine", "logoSize", "logos", "gradient", "flow", "mode", "amount", "strength", "spread",
-        "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast",
+        "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast", "dim",
       ].map((n) => [n, gl!.getUniformLocation(program, n)]),
     );
     gl.uniform1f(uniforms.shine, shine);
@@ -366,7 +366,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, row.length / 4, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, row);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(uniforms.mode, MODES[color.mode]);
-    for (const key of ["amount", "strength", "spread", "saturation", "bands", "swirl", "shift", "variation", "contrast"] as const) {
+    for (const key of ["amount", "strength", "spread", "saturation", "bands", "swirl", "shift", "variation", "contrast", "dim"] as const) {
       gl.uniform1f(uniforms[key], color[key]);
     }
     gl.uniform1f(uniforms.middle, color.center);

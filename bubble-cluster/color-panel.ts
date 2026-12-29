@@ -25,6 +25,10 @@ const PATTERN: Slider[] = [
   { key: "speed", label: "Flow speed", hint: "0 freezes the colors.", max: 1.5 },
 ];
 
+const HOVER: Slider = {
+  key: "dim", label: "Fade other bubbles", hint: "While you hover one. 0 leaves them as they are, 1 hides them.", max: 1,
+};
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   Object.assign(node, props);
@@ -100,9 +104,9 @@ export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>,
   const presetRow = el("div", { className: "presets" });
   for (const [name, preset] of Object.entries(presets)) {
     const button = el("button", { type: "button" }, name);
-    button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset })));
+    button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset, dim: color.dim }))); // a palette, so it leaves the hover alone
     syncs.push(() => {
-      const target = { ...defaultColor, ...preset };
+      const target = { ...defaultColor, ...preset, dim: color.dim };
       const same = (Object.keys(target) as (keyof BubbleColor)[]).every((k) => JSON.stringify(target[k]) === JSON.stringify(color[k]));
       button.setAttribute("aria-pressed", String(same));
     });
@@ -224,6 +228,8 @@ export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>,
     choice("Inner glow", GLOWS, () => color.glow, (value) => set({ glow: value })),
     glowRow,
     glowAmount,
+    el("h2", {}, "Hover"),
+    slider(HOVER),
     el("div", { className: "actions" }, copy, reset),
     code,
   );
