@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bubble cluster, functional</title>
-<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while its title and subtitle appear behind the bubbles, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
+<meta name="claude:search" content="Interactive WebGL demo: a cluster of glossy 3D soap bubbles in random sizes on a near-black page, each with a logo at its centre that pops on hover while a drawer with its title and subtitle drops from the top and pushes the bubbles down, with a color control panel beside them, or in a slide-down drawer on phones. People pick a preset, one color, a custom gradient or a soap rainbow, and tune brightness, bands, swirl and inner glow live. Bubbles can be dragged and thrown. Also called a bubble color playground, packed circles or glass orbs.">
 <style>
 body{margin:0;background:#0b0b0c}
 .playground{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh;background:#0b0b0c;color:#ededed;font:15px/1.4 -apple-system,system-ui,sans-serif;color-scheme:dark}
@@ -103,31 +103,10 @@ void main(){
   glow = tint;
   ink = paint;
 }`;
-/** The page behind the bubbles: a plain colour and the words of the active bubble. */
-const BACKDROP_VERTEX = `#version 300 es
-void main(){
-  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
-const BACKDROP_FRAGMENT = `#version 300 es
-precision highp float;
-uniform sampler2D words;
-uniform vec3 backdrop;
-uniform float reveal;
-out vec4 color;
-void main(){
-  vec2 uv = gl_FragCoord.xy / vec2(textureSize(words, 0));
-  vec4 ink = texture(words, vec2(uv.x, 1.0 - uv.y)) * reveal;
-  color = vec4(backdrop * (1.0 - ink.a) + ink.rgb, 1.0);
-}`;
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray logos;
-uniform sampler2D words;    // the text behind the bubbles, as large as the canvas
-uniform vec3 backdrop;
-uniform float reveal;       // how visible that text is
-uniform float density;      // device px per css px
 uniform sampler2D gradient; // your colours, wraps around
 uniform float flow;         // grows with time, moves the swirls
 uniform vec2 light;       // pointer position, -1 to 1, nudges the lights
@@ -210,21 +189,6 @@ vec3 film(vec3 n, float seed){
   return c * mix(1.0, 0.5 - 0.5 * cos(6.28319 * band), contrast);
 }
 
-// What you see through the bubble. The wall bends it more towards the rim, and
-// splits the colours a little there. A bubble that has stepped back doesn't bend it at
-// all, so the words stay readable.
-vec3 through(float r){
-  vec2 size = vec2(textureSize(words, 0));
-  vec2 bend = disc * radius * density * (0.42 * pow(r, 5.0) - 0.05) * (1.0 - info.w);
-  vec3 c = backdrop;
-  for (int i = 0; i < 3; i++) {
-    vec2 uv = (gl_FragCoord.xy + bend * (0.94 + 0.06 * float(i))) / size;
-    vec4 ink = textureLod(words, vec2(uv.x, 1.0 - uv.y), 0.0) * reveal;
-    c[i] = backdrop[i] * (1.0 - ink.a) + ink[i];
-  }
-  return c;
-}
-
 void main(){
   float r = length(disc);
   float px = fwidth(r);
@@ -285,10 +249,8 @@ void main(){
   vec3 c = mix(lit, lit * (1.0 - logo.a), lift) + logo.rgb * (1.0 - lit * 0.75 * (1.0 - lift));
   // A grain too fine to see, which stops dark gradients from banding.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-  vec3 world = through(r);
-  c += world * (1.0 - max(logo.a, body)) * (1.0 - 0.35 * shade);
-  // While another bubble is active this one fades back, so the words can be read.
-  color = vec4(mix(c, world, 0.84 * info.w), 1.0) * edge;
+  // While another bubble is active this one fades back a little.
+  color = vec4(c, max(logo.a, body)) * edge * (1.0 - 0.5 * info.w);
 }`;
 
 // ---- color.ts ----
@@ -361,80 +323,70 @@ function bakeGradient(stops, size = 256) {
     return row;
 }
 
-// ---- words.ts ----
-function wrap(ctx, text, max) {
-    const lines = [];
-    let line = "";
-    for (const word of text.split(/\s+/)) {
-        const longer = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(longer).width > max) {
-            lines.push(line);
-            line = word;
-        }
-        else
-            line = longer;
-    }
-    return line ? [...lines, line] : lines;
-}
-function layout(ctx, words, font, size, max) {
-    const small = Math.max(15, size * 0.42);
-    const block = { lines: [], width: 0, height: 0 };
-    const add = (text, face, height, faint) => {
-        ctx.font = face;
-        for (const line of wrap(ctx, text, max)) {
-            block.lines.push({ text: line, font: face, top: block.height, faint });
-            block.width = Math.max(block.width, ctx.measureText(line).width);
-            block.height += height;
-        }
+// ---- info-drawer.ts ----
+/**
+ * The drawer that drops from the top of the scene. It has one height, tall enough for the
+ * longest entry, so it never jumps while you move between bubbles.
+ */
+function createInfoDrawer(root, items, textColor) {
+    const make = (css, parent) => {
+        const node = document.createElement("div");
+        node.style.cssText = css;
+        parent.append(node);
+        return node;
     };
-    add(words.title, `600 ${size}px ${font}`, size * 1.1, false);
-    if (words.subtitle) {
-        block.height += size * 0.3;
-        add(words.subtitle, `400 ${small}px ${font}`, small * 1.4, true);
+    const drawer = make("position:absolute;z-index:1;inset:0 0 auto;box-sizing:border-box;display:flex;align-items:center;overflow:hidden;" +
+        "border-radius:0 0 24px 24px;box-shadow:0 12px 32px #0008;pointer-events:none;visibility:hidden;transition:background-color .25s", root);
+    drawer.className = "bubble-info";
+    // Screen readers get the same words from the bubble's own button.
+    drawer.setAttribute("aria-hidden", "true");
+    drawer.style.color = textColor;
+    const text = make("width:100%;box-sizing:border-box", drawer);
+    const title = make("font-weight:650;line-height:1.2;letter-spacing:-.01em;text-wrap:balance", text);
+    const subtitle = make("max-width:68ch;line-height:1.45;opacity:.78", text);
+    function fill(item) {
+        title.textContent = item.title;
+        subtitle.textContent = item.subtitle ?? "";
+        subtitle.hidden = !item.subtitle;
     }
-    return block;
-}
-/** Writes the title and subtitle on a canvas the size of the scene, as large as fits beside the bubble. */
-function drawWords(canvas, words, place) {
-    const { width, height, density, color, font, avoid } = place;
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(density, density);
-    ctx.textBaseline = "top";
-    const edge = Math.max(16, Math.min(width, height) * 0.05);
-    const roomX = width - edge * 2;
-    const roomY = height - edge * 2;
-    const big = Math.min(68, Math.max(28, width * 0.062));
-    let best = { score: Infinity, x: 0, y: 0, block: null };
-    for (const scale of [1, 0.8, 0.64, 0.5]) {
-        const size = Math.max(20, big * scale);
-        for (const share of [1, 0.7, 0.5, 0.36]) {
-            const block = layout(ctx, words, font, size, roomX * share);
-            const spill = Math.max(0, block.width - roomX) + Math.max(0, block.height - roomY);
-            for (const across of [0, 0.5, 1]) {
-                for (let down = 0; down <= 8; down++) {
-                    const x = edge + (roomX - block.width) * across;
-                    const y = edge + (roomY - block.height) * (down / 8);
-                    // How deep the bubble reaches into the block.
-                    const dx = avoid.x - Math.max(x, Math.min(avoid.x, x + block.width));
-                    const dy = avoid.y - Math.max(y, Math.min(avoid.y, y + block.height));
-                    const covered = Math.max(0, avoid.r + 14 - Math.hypot(dx, dy));
-                    const offCentre = Math.hypot(x + block.width / 2 - width / 2, y + block.height / 2 - height / 2);
-                    const score = spill * 20 + covered * 4 + (1 - scale) * 260 + offCentre * 0.12;
-                    if (score < best.score)
-                        best = { score, x, y, block };
-                }
+    let shown = -1;
+    let height = 0;
+    return {
+        /** Sizes the type for this width and returns the drawer's height. */
+        measure(width, limit) {
+            const size = Math.min(34, Math.max(19, width * 0.036));
+            title.style.fontSize = `${size}px`;
+            subtitle.style.cssText += `;font-size:${Math.max(14, size * 0.52)}px;margin-top:${size * 0.3}px`;
+            text.style.padding = `${Math.max(14, size * 0.8)}px ${Math.max(20, size)}px`;
+            height = 0;
+            for (const item of items) {
+                fill(item);
+                height = Math.max(height, text.offsetHeight);
             }
-        }
-    }
-    ctx.fillStyle = color;
-    for (const line of best.block.lines) {
-        ctx.font = line.font;
-        ctx.globalAlpha = line.faint ? 0.68 : 1;
-        ctx.fillText(line.text, best.x, best.y + line.top);
-    }
-    ctx.globalAlpha = 1;
+            height = Math.min(Math.ceil(height), limit);
+            drawer.style.height = `${height}px`;
+            if (shown >= 0)
+                fill(items[shown]);
+            return height;
+        },
+        show(index, animate) {
+            if (index === shown)
+                return;
+            shown = index;
+            fill(items[index]);
+            // Lit in the bubble's own colour, which ties the words to it.
+            drawer.style.backgroundColor = `color-mix(in oklab, ${items[index].tint} 26%, #1a1a1e)`;
+            if (animate) {
+                text.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+            }
+        },
+        /** `edge` is how far down the drawer's lower edge is, 0 to its height. */
+        place(edge) {
+            drawer.style.visibility = edge > 0.5 ? "visible" : "hidden";
+            drawer.style.transform = `translateY(${edge - height}px)`;
+        },
+        remove: () => drawer.remove(),
+    };
 }
 
 // ---- bubbles.ts ----
@@ -454,11 +406,11 @@ function randomWeights(count) {
     }
     return weights;
 }
-function createProgram(gl, vertex, fragment) {
+function createProgram(gl) {
     const program = gl.createProgram();
     for (const [type, source] of [
-        [gl.VERTEX_SHADER, vertex],
-        [gl.FRAGMENT_SHADER, fragment],
+        [gl.VERTEX_SHADER, VERTEX],
+        [gl.FRAGMENT_SHADER, FRAGMENT],
     ]) {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, source);
@@ -481,11 +433,8 @@ function createBubbles(root, items, options = {}) {
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
-    // The words are drawn here, then used as a texture so the bubbles can bend them.
-    const words = document.createElement("canvas");
-    words.setAttribute("aria-hidden", "true");
-    words.style.cssText = canvas.style.cssText;
-    root.append(words, canvas);
+    root.append(canvas);
+    const info = createInfoDrawer(root, items, textColor);
     let width = 0;
     let height = 0;
     let raf = 0;
@@ -498,8 +447,14 @@ function createBubbles(root, items, options = {}) {
     const light = { x: 0, y: 0, tx: 0, ty: 0 };
     const pointer = { x: 0, y: 0, inside: false };
     let active = null; // the bubble being hovered, focused or tapped
-    let shown = null; // the one whose words are drawn
-    let reveal = 0;
+    // Where the mouse was when it last touched the active bubble, see hover().
+    let anchor = { x: 0, y: 0 };
+    // The info drawer: its full height, where its lower edge is now, and where it's headed.
+    let drawerHeight = 0;
+    let ceiling = 0;
+    let ceilingSpeed = 0;
+    let ceilingGoal = 0;
+    let linger = 0;
     let held = null;
     const weights = randomWeights(items.length);
     const bodies = items.map((item, i) => {
@@ -524,11 +479,6 @@ function createBubbles(root, items, options = {}) {
         };
         const leave = () => { if (active === body)
             active = null; wake(); };
-        button.addEventListener("pointerenter", () => { if (!held)
-            active = body; wake(); }, { signal });
-        // A finger has no hover, so after a tap the bubble stays active until the next tap.
-        button.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch")
-            leave(); }, { signal });
         button.addEventListener("focus", () => { if (button.matches(":focus-visible"))
             active = body; wake(); }, { signal });
         button.addEventListener("blur", leave, { signal });
@@ -540,6 +490,7 @@ function createBubbles(root, items, options = {}) {
             button.style.cursor = "grabbing";
             Object.assign(pointer, { x: event.clientX - box.left, y: event.clientY - box.top });
             active = body;
+            anchor = { x: pointer.x, y: pointer.y };
             held = { body, dx: body.x - pointer.x, dy: body.y - pointer.y, moved: 0 };
             wake();
         }, { signal });
@@ -562,11 +513,13 @@ function createBubbles(root, items, options = {}) {
         return body;
     });
     // ---- Physics -----------------------------------------------------------
+    /** Sizes the bubbles for the room below the drawer. They only shrink if they wouldn't fit. */
     function size() {
+        const room = height - ceilingGoal;
         let area = 0;
         for (const b of bodies)
             area += Math.PI * b.weight * b.weight;
-        const scale = Math.min(Math.sqrt((width * height * fill) / area), (Math.min(width, height) * 0.36) / Math.max(...bodies.map((b) => b.weight)));
+        const scale = Math.min(Math.sqrt((width * height * fill) / area), Math.sqrt((width * room * Math.max(fill, 0.56)) / area), Math.min(Math.min(width, height) * 0.36, room * 0.42) / Math.max(...bodies.map((b) => b.weight)));
         for (const b of bodies)
             b.target = b.weight * scale;
     }
@@ -576,6 +529,12 @@ function createBubbles(root, items, options = {}) {
         const aspect = width / Math.max(1, height);
         const pullX = 5 / Math.max(1, aspect);
         const pullY = 5 * Math.min(1, aspect);
+        if (still.matches)
+            ceiling = ceilingGoal;
+        else {
+            ceilingSpeed += ((ceilingGoal - ceiling) * 190 - ceilingSpeed * 27) * dt;
+            ceiling = Math.max(0, ceiling + ceilingSpeed * dt);
+        }
         for (const b of bodies) {
             b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
             b.r = Math.max(0, b.r + b.vr * dt);
@@ -586,15 +545,10 @@ function createBubbles(root, items, options = {}) {
             b.wp += ((on - b.pop) * 420 - b.wp * (still.matches ? 41 : 15)) * dt;
             b.pop += b.wp * dt;
             let ax = (width / 2 - b.x) * pullX;
-            let ay = (height / 2 - b.y) * pullY;
-            if (!still.matches) {
+            let ay = ((ceiling + height) / 2 - b.y) * pullY;
+            if (!still.matches && !on) {
                 ax += Math.sin(clock * 0.5 + b.seed * 50) * 26;
                 ay += Math.cos(clock * 0.43 + b.seed * 90) * 26;
-            }
-            if (on) {
-                // Holds still while you read, instead of drifting out from under the cursor.
-                ax = -b.vx * 8;
-                ay = -b.vy * 8;
             }
             if (held?.body === b) {
                 ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
@@ -626,8 +580,8 @@ function createBubbles(root, items, options = {}) {
                     continue;
                 const nx = dx / dist;
                 const ny = dy / dist;
-                const ma = active === a ? 1e9 : a.r * a.r + 1;
-                const mb = active === b ? 1e9 : b.r * b.r + 1;
+                const ma = held?.body === a ? 1e9 : a.r * a.r + 1;
+                const mb = held?.body === b ? 1e9 : b.r * b.r + 1;
                 const share = mb / (ma + mb);
                 a.x -= nx * overlap * share * 0.5;
                 a.y -= ny * overlap * share * 0.5;
@@ -660,9 +614,14 @@ function createBubbles(root, items, options = {}) {
                 b.x = width - m;
                 b.vx = -Math.abs(b.vx) * 0.3;
             }
-            if (b.y < m) {
-                b.y = m;
-                b.vy = Math.abs(b.vy) * 0.3;
+            if (b.y < ceiling + m) {
+                // The drawer's edge is a moving wall: it shoves the bubble down and flattens it.
+                const hit = Math.max(0, ceilingSpeed) - b.vy;
+                b.y = ceiling + m;
+                if (hit > 0) {
+                    b.wx += Math.min(1.2, hit / 400);
+                    b.vy = Math.max(Math.abs(b.vy) * 0.3, ceilingSpeed);
+                }
             }
             if (b.y > height - m) {
                 b.y = height - m;
@@ -688,36 +647,26 @@ function createBubbles(root, items, options = {}) {
     const data = new Float32Array(bodies.length * STRIDE);
     let gl = null;
     let uniforms = {};
-    let page = null;
-    let main = null;
     const images = items.map(() => null);
     function setup() {
         gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-        const program = gl && !gl.isContextLost() ? createProgram(gl, VERTEX, FRAGMENT) : null;
-        const behind = gl && program ? createProgram(gl, BACKDROP_VERTEX, BACKDROP_FRAGMENT) : null;
-        if (!gl || !program || !behind) {
+        const program = gl && !gl.isContextLost() ? createProgram(gl) : null;
+        if (!gl || !program) {
             gl = null;
             flat(true);
             return;
         }
         flat(false);
-        const base = hexToRgb(background);
-        gl.useProgram(behind);
-        gl.uniform1i(gl.getUniformLocation(behind, "words"), 2);
-        gl.uniform3f(gl.getUniformLocation(behind, "backdrop"), ...base);
-        page = { program: behind, reveal: gl.getUniformLocation(behind, "reveal") };
-        main = program;
         gl.useProgram(program);
         uniforms = Object.fromEntries([
             "view", "light", "shine", "logoSize", "logos", "gradient", "flow", "mode", "amount", "strength", "spread",
             "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast",
-            "words", "backdrop", "reveal", "density",
         ].map((n) => [n, gl.getUniformLocation(program, n)]));
         gl.uniform1f(uniforms.shine, shine);
         gl.uniform1f(uniforms.logoSize, logoSize);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        gl.uniform3f(uniforms.backdrop, ...base);
+        gl.clearColor(...hexToRgb(background), 1);
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
         gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
         [[4, 0], [4, 4], [3, 8], [3, 11], [2, 14]].forEach(([count, offset], i) => {
@@ -739,14 +688,7 @@ function createBubbles(root, items, options = {}) {
         gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-        gl.uniform1i(uniforms.words, 2);
-        gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.activeTexture(gl.TEXTURE0);
-        uploadWords();
         applyColor();
     }
     let glowing = [0, 0, 0];
@@ -768,29 +710,6 @@ function createBubbles(root, items, options = {}) {
         const angle = (color.angle * Math.PI) / 180;
         gl.uniform2f(uniforms.direction, Math.sin(angle), Math.cos(angle));
     }
-    function uploadWords() {
-        if (!gl || !words.width)
-            return;
-        gl.activeTexture(gl.TEXTURE2);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words);
-        gl.activeTexture(gl.TEXTURE0);
-    }
-    function write(body) {
-        shown = body;
-        drawWords(words, items[bodies.indexOf(body)], {
-            width, height, density: words.width / width, color: textColor,
-            font: getComputedStyle(root).fontFamily, avoid: body,
-        });
-        uploadWords();
-    }
-    /** Fades the old words out before the new ones come in. */
-    function turnPage(dt) {
-        if (active && active !== shown && reveal < 0.02)
-            write(active);
-        const goal = active && active === shown ? 1 : 0;
-        const change = Math.min(1, dt * (goal ? 9 : 16));
-        reveal += (goal - reveal) * (still.matches ? 1 : change);
-    }
     function upload(image, layer) {
         if (!gl)
             return;
@@ -810,7 +729,6 @@ function createBubbles(root, items, options = {}) {
     function flat(on) {
         canvas.hidden = on;
         canvas.style.display = on ? "none" : "block";
-        words.style.display = on ? "block" : "none";
         if (on)
             root.style.background = background;
         bodies.forEach((b, i) => {
@@ -828,30 +746,56 @@ function createBubbles(root, items, options = {}) {
             b.button.style.width = b.button.style.height = `${b.r * 2}px`;
             b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
         });
-        words.style.opacity = String(reveal);
-        if (!gl || !page)
+        info.place(ceiling);
+        if (!gl)
             return;
         gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.useProgram(page.program);
-        gl.uniform1f(page.reveal, reveal);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.useProgram(main);
-        gl.uniform1f(uniforms.reveal, reveal);
-        gl.uniform1f(uniforms.density, canvas.width / width);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
         gl.uniform2f(uniforms.view, width, height);
         gl.uniform1f(uniforms.flow, flow);
         gl.uniform2f(uniforms.light, light.x, light.y);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, bodies.length);
     }
+    /** Opens the drawer for the active bubble, and closes it shortly after there is none. */
+    function runDrawer(dt) {
+        // The short wait keeps it open while the mouse crosses a gap between two bubbles.
+        linger = active ? 0.18 : Math.max(0, linger - dt);
+        if (active)
+            info.show(bodies.indexOf(active), ceiling > 4 && !still.matches);
+        const goal = linger > 0 ? drawerHeight : 0;
+        if (goal === ceilingGoal)
+            return;
+        ceilingGoal = goal;
+        size();
+        if (still.matches)
+            settle();
+    }
+    /**
+     * Picks the bubble under the mouse. The drawer pushes bubbles out from under a resting
+     * mouse, so the active one stays active until the mouse itself has really moved off it.
+     */
+    function hover() {
+        if (held)
+            return;
+        const hit = pointer.y < ceiling ? null : bodies.find((b) => Math.hypot(pointer.x - b.x, pointer.y - b.y) < b.r) ?? null;
+        if (active && hit !== active && Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y) < 28)
+            return;
+        // Resting on the open drawer keeps it open.
+        if (active && !hit && pointer.y < ceiling)
+            return;
+        active = hit;
+        if (hit)
+            anchor = { x: pointer.x, y: pointer.y };
+    }
     let owed = 0;
     function tick(now) {
         raf = 0;
         const dt = Math.min(0.05, (now - last) / 1000 || 0);
         last = now;
+        runDrawer(dt);
         for (owed += dt; owed >= STEP; owed -= STEP)
             step(STEP);
-        turnPage(dt);
         if (!still.matches) {
             clock += dt;
             flow += dt * color.speed;
@@ -863,7 +807,7 @@ function createBubbles(root, items, options = {}) {
         const busy = !still.matches || held || bodies.some((b) => Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.vr) > 1 ||
             Math.abs(b.wx) + Math.abs(b.wy) > 0.01 ||
             Math.abs((active === b ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
-            Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || reveal !== (active ? 1 : 0);
+            Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || (!active && linger > 0);
         if (busy && onScreen)
             raf = requestAnimationFrame(tick);
     }
@@ -875,6 +819,8 @@ function createBubbles(root, items, options = {}) {
     }
     // ---- Wiring ------------------------------------------------------------
     root.addEventListener("pointermove", (event) => {
+        if (!width || !height)
+            return; // not laid out yet, and dividing by 0 would break the lights for good
         const box = root.getBoundingClientRect();
         const x = event.clientX - box.left;
         const y = event.clientY - box.top;
@@ -883,15 +829,22 @@ function createBubbles(root, items, options = {}) {
         Object.assign(pointer, { x, y, inside: true });
         light.tx = (x / width) * 2 - 1;
         light.ty = 1 - (y / height) * 2;
+        if (event.pointerType !== "touch")
+            hover();
         wake();
     }, { signal });
-    // Tapping the empty space puts the words away.
+    // A finger has no hover, so a tapped bubble stays active until you tap the empty space.
     root.addEventListener("pointerdown", (event) => {
-        if (!event.target.closest("button"))
+        if (event.pointerType === "touch" && !event.target.closest("button"))
             active = null;
         wake();
     }, { signal });
-    root.addEventListener("pointerleave", () => { light.tx = light.ty = 0; }, { signal });
+    root.addEventListener("pointerleave", (event) => {
+        light.tx = light.ty = 0;
+        if (event.pointerType !== "touch" && !held)
+            active = null;
+        wake();
+    }, { signal });
     root.addEventListener("focusin", wake, { signal });
     root.addEventListener("focusout", wake, { signal });
     still.addEventListener("change", wake, { signal });
@@ -930,8 +883,9 @@ function createBubbles(root, items, options = {}) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
-        words.width = canvas.width; // also wipes it
-        words.height = canvas.height;
+        drawerHeight = info.measure(w, h * 0.5);
+        if (ceilingGoal)
+            ceilingGoal = drawerHeight;
         size();
         if (!placed) {
             scatter();
@@ -939,10 +893,6 @@ function createBubbles(root, items, options = {}) {
         }
         if (still.matches)
             settle();
-        if (shown)
-            write(shown);
-        else
-            uploadWords();
         draw();
         wake();
     });
@@ -973,7 +923,7 @@ function createBubbles(root, items, options = {}) {
             visible.disconnect();
             gl?.getExtension("WEBGL_lose_context")?.loseContext();
             canvas.remove();
-            words.remove();
+            info.remove();
             for (const b of bodies)
                 b.button.remove();
         },

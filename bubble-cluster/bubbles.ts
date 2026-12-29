@@ -1,10 +1,10 @@
 import { bakeGradient, defaultColor, hexToRgb, type BubbleColor } from "./color";
-import { BACKDROP_FRAGMENT, BACKDROP_VERTEX, FRAGMENT, VERTEX } from "./shader";
-import { drawWords } from "./words";
+import { createInfoDrawer } from "./info-drawer";
+import { FRAGMENT, VERTEX } from "./shader";
 
 export type BubbleItem = {
   id: string;
-  /** Shown behind the bubbles while this one is hovered, focused or tapped. */
+  /** Shown in the drawer at the top while this one is hovered, focused or tapped. */
   title: string;
   subtitle?: string;
   /** Image URL. A square SVG with a transparent background looks best. */
@@ -15,7 +15,7 @@ export type BubbleItem = {
 
 export type BubbleOptions = {
   background?: string;
-  /** Colour of the title behind the bubbles. The subtitle is a fainter version of it. */
+  /** Colour of the title in the drawer. The subtitle is a fainter version of it. */
   textColor?: string;
   /** How much of the area the bubbles fill, 0 to about 0.5. */
   fill?: number;
@@ -66,11 +66,11 @@ function randomWeights(count: number) {
   return weights;
 }
 
-function createProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
+function createProgram(gl: WebGL2RenderingContext) {
   const program = gl.createProgram()!;
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
+    [gl.VERTEX_SHADER, VERTEX],
+    [gl.FRAGMENT_SHADER, FRAGMENT],
   ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
@@ -94,11 +94,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
-  // The words are drawn here, then used as a texture so the bubbles can bend them.
-  const words = document.createElement("canvas");
-  words.setAttribute("aria-hidden", "true");
-  words.style.cssText = canvas.style.cssText;
-  root.append(words, canvas);
+  root.append(canvas);
+  const info = createInfoDrawer(root, items, textColor);
 
   let width = 0;
   let height = 0;
@@ -112,8 +109,14 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   const light = { x: 0, y: 0, tx: 0, ty: 0 };
   const pointer = { x: 0, y: 0, inside: false };
   let active: Body | null = null; // the bubble being hovered, focused or tapped
-  let shown: Body | null = null; // the one whose words are drawn
-  let reveal = 0;
+  // Where the mouse was when it last touched the active bubble, see hover().
+  let anchor = { x: 0, y: 0 };
+  // The info drawer: its full height, where its lower edge is now, and where it's headed.
+  let drawerHeight = 0;
+  let ceiling = 0;
+  let ceilingSpeed = 0;
+  let ceilingGoal = 0;
+  let linger = 0;
   let held: { body: Body; dx: number; dy: number; moved: number } | null = null;
 
   const weights = randomWeights(items.length);
@@ -138,9 +141,6 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       body.wy += Math.sin(angle) * 2.6;
     };
     const leave = () => { if (active === body) active = null; wake(); };
-    button.addEventListener("pointerenter", () => { if (!held) active = body; wake(); }, { signal });
-    // A finger has no hover, so after a tap the bubble stays active until the next tap.
-    button.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") leave(); }, { signal });
     button.addEventListener("focus", () => { if (button.matches(":focus-visible")) active = body; wake(); }, { signal });
     button.addEventListener("blur", leave, { signal });
     button.addEventListener("pointerdown", (event) => {
@@ -150,6 +150,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       button.style.cursor = "grabbing";
       Object.assign(pointer, { x: event.clientX - box.left, y: event.clientY - box.top });
       active = body;
+      anchor = { x: pointer.x, y: pointer.y };
       held = { body, dx: body.x - pointer.x, dy: body.y - pointer.y, moved: 0 };
       wake();
     }, { signal });
@@ -172,12 +173,15 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
 
   // ---- Physics -----------------------------------------------------------
 
+  /** Sizes the bubbles for the room below the drawer. They only shrink if they wouldn't fit. */
   function size() {
+    const room = height - ceilingGoal;
     let area = 0;
     for (const b of bodies) area += Math.PI * b.weight * b.weight;
     const scale = Math.min(
       Math.sqrt((width * height * fill) / area),
-      (Math.min(width, height) * 0.36) / Math.max(...bodies.map((b) => b.weight)),
+      Math.sqrt((width * room * Math.max(fill, 0.56)) / area),
+      Math.min(Math.min(width, height) * 0.36, room * 0.42) / Math.max(...bodies.map((b) => b.weight)),
     );
     for (const b of bodies) b.target = b.weight * scale;
   }
@@ -188,6 +192,12 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const aspect = width / Math.max(1, height);
     const pullX = 5 / Math.max(1, aspect);
     const pullY = 5 * Math.min(1, aspect);
+
+    if (still.matches) ceiling = ceilingGoal;
+    else {
+      ceilingSpeed += ((ceilingGoal - ceiling) * 190 - ceilingSpeed * 27) * dt;
+      ceiling = Math.max(0, ceiling + ceilingSpeed * dt);
+    }
 
     for (const b of bodies) {
       b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
@@ -200,15 +210,10 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       b.pop += b.wp * dt;
 
       let ax = (width / 2 - b.x) * pullX;
-      let ay = (height / 2 - b.y) * pullY;
-      if (!still.matches) {
+      let ay = ((ceiling + height) / 2 - b.y) * pullY;
+      if (!still.matches && !on) {
         ax += Math.sin(clock * 0.5 + b.seed * 50) * 26;
         ay += Math.cos(clock * 0.43 + b.seed * 90) * 26;
-      }
-      if (on) {
-        // Holds still while you read, instead of drifting out from under the cursor.
-        ax = -b.vx * 8;
-        ay = -b.vy * 8;
       }
       if (held?.body === b) {
         ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
@@ -241,8 +246,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         if (overlap <= 0) continue;
         const nx = dx / dist;
         const ny = dy / dist;
-        const ma = active === a ? 1e9 : a.r * a.r + 1;
-        const mb = active === b ? 1e9 : b.r * b.r + 1;
+        const ma = held?.body === a ? 1e9 : a.r * a.r + 1;
+        const mb = held?.body === b ? 1e9 : b.r * b.r + 1;
         const share = mb / (ma + mb);
         a.x -= nx * overlap * share * 0.5;
         a.y -= ny * overlap * share * 0.5;
@@ -267,7 +272,15 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       const m = b.r + gap;
       if (b.x < m) { b.x = m; b.vx = Math.abs(b.vx) * 0.3; }
       if (b.x > width - m) { b.x = width - m; b.vx = -Math.abs(b.vx) * 0.3; }
-      if (b.y < m) { b.y = m; b.vy = Math.abs(b.vy) * 0.3; }
+      if (b.y < ceiling + m) {
+        // The drawer's edge is a moving wall: it shoves the bubble down and flattens it.
+        const hit = Math.max(0, ceilingSpeed) - b.vy;
+        b.y = ceiling + m;
+        if (hit > 0) {
+          b.wx += Math.min(1.2, hit / 400);
+          b.vy = Math.max(Math.abs(b.vy) * 0.3, ceilingSpeed);
+        }
+      }
       if (b.y > height - m) { b.y = height - m; b.vy = -Math.abs(b.vy) * 0.3; }
     }
   }
@@ -291,39 +304,29 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   const data = new Float32Array(bodies.length * STRIDE);
   let gl: WebGL2RenderingContext | null = null;
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
-  let page: { program: WebGLProgram; reveal: WebGLUniformLocation | null } | null = null;
-  let main: WebGLProgram | null = null;
   const images: (HTMLImageElement | null)[] = items.map(() => null);
 
   function setup() {
     gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-    const program = gl && !gl.isContextLost() ? createProgram(gl, VERTEX, FRAGMENT) : null;
-    const behind = gl && program ? createProgram(gl, BACKDROP_VERTEX, BACKDROP_FRAGMENT) : null;
-    if (!gl || !program || !behind) {
+    const program = gl && !gl.isContextLost() ? createProgram(gl) : null;
+    if (!gl || !program) {
       gl = null;
       flat(true);
       return;
     }
     flat(false);
-    const base = hexToRgb(background);
-    gl.useProgram(behind);
-    gl.uniform1i(gl.getUniformLocation(behind, "words"), 2);
-    gl.uniform3f(gl.getUniformLocation(behind, "backdrop"), ...base);
-    page = { program: behind, reveal: gl.getUniformLocation(behind, "reveal") };
-    main = program;
     gl.useProgram(program);
     uniforms = Object.fromEntries(
       [
         "view", "light", "shine", "logoSize", "logos", "gradient", "flow", "mode", "amount", "strength", "spread",
         "middle", "saturation", "bands", "direction", "swirl", "shift", "variation", "contrast",
-        "words", "backdrop", "reveal", "density",
       ].map((n) => [n, gl!.getUniformLocation(program, n)]),
     );
     gl.uniform1f(uniforms.shine, shine);
     gl.uniform1f(uniforms.logoSize, logoSize);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform3f(uniforms.backdrop, ...base);
+    gl.clearColor(...hexToRgb(background), 1);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
@@ -348,15 +351,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-
-    gl.uniform1i(uniforms.words, 2);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.activeTexture(gl.TEXTURE0);
-    uploadWords();
     applyColor();
   }
 
@@ -379,30 +374,6 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     gl.uniform2f(uniforms.direction, Math.sin(angle), Math.cos(angle));
   }
 
-  function uploadWords() {
-    if (!gl || !words.width) return;
-    gl.activeTexture(gl.TEXTURE2);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words);
-    gl.activeTexture(gl.TEXTURE0);
-  }
-
-  function write(body: Body) {
-    shown = body;
-    drawWords(words, items[bodies.indexOf(body)], {
-      width, height, density: words.width / width, color: textColor,
-      font: getComputedStyle(root).fontFamily, avoid: body,
-    });
-    uploadWords();
-  }
-
-  /** Fades the old words out before the new ones come in. */
-  function turnPage(dt: number) {
-    if (active && active !== shown && reveal < 0.02) write(active);
-    const goal = active && active === shown ? 1 : 0;
-    const change = Math.min(1, dt * (goal ? 9 : 16));
-    reveal += (goal - reveal) * (still.matches ? 1 : change);
-  }
-
   function upload(image: HTMLImageElement, layer: number) {
     if (!gl) return;
     const tile = document.createElement("canvas");
@@ -422,7 +393,6 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   function flat(on: boolean) {
     canvas.hidden = on;
     canvas.style.display = on ? "none" : "block";
-    words.style.display = on ? "block" : "none";
     if (on) root.style.background = background;
     bodies.forEach((b, i) => {
       b.button.style.background = on
@@ -440,15 +410,10 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       b.button.style.width = b.button.style.height = `${b.r * 2}px`;
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
-    words.style.opacity = String(reveal);
-    if (!gl || !page) return;
+    info.place(ceiling);
+    if (!gl) return;
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(page.program);
-    gl.uniform1f(page.reveal, reveal);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.useProgram(main);
-    gl.uniform1f(uniforms.reveal, reveal);
-    gl.uniform1f(uniforms.density, canvas.width / width);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
     gl.uniform2f(uniforms.view, width, height);
     gl.uniform1f(uniforms.flow, flow);
@@ -456,13 +421,39 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, bodies.length);
   }
 
+  /** Opens the drawer for the active bubble, and closes it shortly after there is none. */
+  function runDrawer(dt: number) {
+    // The short wait keeps it open while the mouse crosses a gap between two bubbles.
+    linger = active ? 0.18 : Math.max(0, linger - dt);
+    if (active) info.show(bodies.indexOf(active), ceiling > 4 && !still.matches);
+    const goal = linger > 0 ? drawerHeight : 0;
+    if (goal === ceilingGoal) return;
+    ceilingGoal = goal;
+    size();
+    if (still.matches) settle();
+  }
+
+  /**
+   * Picks the bubble under the mouse. The drawer pushes bubbles out from under a resting
+   * mouse, so the active one stays active until the mouse itself has really moved off it.
+   */
+  function hover() {
+    if (held) return;
+    const hit = pointer.y < ceiling ? null : bodies.find((b) => Math.hypot(pointer.x - b.x, pointer.y - b.y) < b.r) ?? null;
+    if (active && hit !== active && Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y) < 28) return;
+    // Resting on the open drawer keeps it open.
+    if (active && !hit && pointer.y < ceiling) return;
+    active = hit;
+    if (hit) anchor = { x: pointer.x, y: pointer.y };
+  }
+
   let owed = 0;
   function tick(now: number) {
     raf = 0;
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
+    runDrawer(dt);
     for (owed += dt; owed >= STEP; owed -= STEP) step(STEP);
-    turnPage(dt);
     if (!still.matches) {
       clock += dt;
       flow += dt * color.speed;
@@ -475,7 +466,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.vr) > 1 ||
       Math.abs(b.wx) + Math.abs(b.wy) > 0.01 ||
       Math.abs((active === b ? 1 : 0) - b.hover) > 0.01 || Math.abs(b.wp) > 0.01 ||
-      Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || reveal !== (active ? 1 : 0);
+      Math.abs((active && active !== b ? 1 : 0) - b.dim) > 0.01) || (!active && linger > 0);
     if (busy && onScreen) raf = requestAnimationFrame(tick);
   }
   function wake() {
@@ -487,6 +478,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   // ---- Wiring ------------------------------------------------------------
 
   root.addEventListener("pointermove", (event) => {
+    if (!width || !height) return; // not laid out yet, and dividing by 0 would break the lights for good
     const box = root.getBoundingClientRect();
     const x = event.clientX - box.left;
     const y = event.clientY - box.top;
@@ -494,14 +486,19 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     Object.assign(pointer, { x, y, inside: true });
     light.tx = (x / width) * 2 - 1;
     light.ty = 1 - (y / height) * 2;
+    if (event.pointerType !== "touch") hover();
     wake();
   }, { signal });
-  // Tapping the empty space puts the words away.
+  // A finger has no hover, so a tapped bubble stays active until you tap the empty space.
   root.addEventListener("pointerdown", (event) => {
-    if (!(event.target as Element).closest("button")) active = null;
+    if (event.pointerType === "touch" && !(event.target as Element).closest("button")) active = null;
     wake();
   }, { signal });
-  root.addEventListener("pointerleave", () => { light.tx = light.ty = 0; }, { signal });
+  root.addEventListener("pointerleave", (event) => {
+    light.tx = light.ty = 0;
+    if (event.pointerType !== "touch" && !held) active = null;
+    wake();
+  }, { signal });
   root.addEventListener("focusin", wake, { signal });
   root.addEventListener("focusout", wake, { signal });
   still.addEventListener("change", wake, { signal });
@@ -538,13 +535,11 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    words.width = canvas.width; // also wipes it
-    words.height = canvas.height;
+    drawerHeight = info.measure(w, h * 0.5);
+    if (ceilingGoal) ceilingGoal = drawerHeight;
     size();
     if (!placed) { scatter(); placed = true; }
     if (still.matches) settle();
-    if (shown) write(shown);
-    else uploadWords();
     draw();
     wake();
   });
@@ -576,7 +571,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       visible.disconnect();
       gl?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
-      words.remove();
+      info.remove();
       for (const b of bodies) b.button.remove();
     },
   };

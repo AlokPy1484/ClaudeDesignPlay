@@ -29,33 +29,10 @@ void main(){
   ink = paint;
 }`;
 
-/** The page behind the bubbles: a plain colour and the words of the active bubble. */
-export const BACKDROP_VERTEX = `#version 300 es
-void main(){
-  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
-export const BACKDROP_FRAGMENT = `#version 300 es
-precision highp float;
-uniform sampler2D words;
-uniform vec3 backdrop;
-uniform float reveal;
-out vec4 color;
-void main(){
-  vec2 uv = gl_FragCoord.xy / vec2(textureSize(words, 0));
-  vec4 ink = texture(words, vec2(uv.x, 1.0 - uv.y)) * reveal;
-  color = vec4(backdrop * (1.0 - ink.a) + ink.rgb, 1.0);
-}`;
-
 export const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray logos;
-uniform sampler2D words;    // the text behind the bubbles, as large as the canvas
-uniform vec3 backdrop;
-uniform float reveal;       // how visible that text is
-uniform float density;      // device px per css px
 uniform sampler2D gradient; // your colours, wraps around
 uniform float flow;         // grows with time, moves the swirls
 uniform vec2 light;       // pointer position, -1 to 1, nudges the lights
@@ -138,21 +115,6 @@ vec3 film(vec3 n, float seed){
   return c * mix(1.0, 0.5 - 0.5 * cos(6.28319 * band), contrast);
 }
 
-// What you see through the bubble. The wall bends it more towards the rim, and
-// splits the colours a little there. A bubble that has stepped back doesn't bend it at
-// all, so the words stay readable.
-vec3 through(float r){
-  vec2 size = vec2(textureSize(words, 0));
-  vec2 bend = disc * radius * density * (0.42 * pow(r, 5.0) - 0.05) * (1.0 - info.w);
-  vec3 c = backdrop;
-  for (int i = 0; i < 3; i++) {
-    vec2 uv = (gl_FragCoord.xy + bend * (0.94 + 0.06 * float(i))) / size;
-    vec4 ink = textureLod(words, vec2(uv.x, 1.0 - uv.y), 0.0) * reveal;
-    c[i] = backdrop[i] * (1.0 - ink.a) + ink[i];
-  }
-  return c;
-}
-
 void main(){
   float r = length(disc);
   float px = fwidth(r);
@@ -213,8 +175,6 @@ void main(){
   vec3 c = mix(lit, lit * (1.0 - logo.a), lift) + logo.rgb * (1.0 - lit * 0.75 * (1.0 - lift));
   // A grain too fine to see, which stops dark gradients from banding.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-  vec3 world = through(r);
-  c += world * (1.0 - max(logo.a, body)) * (1.0 - 0.35 * shade);
-  // While another bubble is active this one fades back, so the words can be read.
-  color = vec4(mix(c, world, 0.84 * info.w), 1.0) * edge;
+  // While another bubble is active this one fades back a little.
+  color = vec4(c, max(logo.a, body)) * edge * (1.0 - 0.5 * info.w);
 }`;
