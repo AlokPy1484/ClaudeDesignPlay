@@ -1,7 +1,7 @@
 // Rebuilds demo.html from the source files: npm i -g typescript, then node build-demo.cjs
 const fs=require('fs'),ts=require('typescript');
 const D=__dirname+'/';
-const js=['shader','color','info-drawer','bubbles','items','color-panel','drawer'].map(f=>`// ---- ${f}.ts ----\n{{${f}}}`.replace(`{{${f}}}`,()=>{let o=ts.transpileModule(fs.readFileSync(D+f+'.ts','utf8'),{compilerOptions:{target:'ES2022',module:'ESNext'}}).outputText.replace(/^import .*\n/gm,'').replace(/^export \{\};?\n/gm,'').replace(/^export /gm,'');return f=='color-panel'?o.replace(/\bMODES\b/g,'MODE_OPTIONS'):o})).join('\n');
+const js=['shader','color','info-drawer','header','bubbles','items','color-panel','drawer'].map(f=>`// ---- ${f}.ts ----\n{{${f}}}`.replace(`{{${f}}}`,()=>{let o=ts.transpileModule(fs.readFileSync(D+f+'.ts','utf8'),{compilerOptions:{target:'ES2022',module:'ESNext'}}).outputText.replace(/^import .*\n/gm,'').replace(/^export \{\};?\n/gm,'').replace(/^export /gm,'');return f=='color-panel'?o.replace(/\bMODES\b/g,'MODE_OPTIONS'):o})).join('\n');
 fs.writeFileSync(D+'demo.html',`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

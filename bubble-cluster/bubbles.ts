@@ -1,4 +1,5 @@
 import { bakeGradient, defaultColor, hexToRgb, type BubbleColor } from "./color";
+import { createHeader, HEADER, type HeaderActions } from "./header";
 import { createInfoDrawer } from "./info-drawer";
 import { FRAGMENT, VERTEX } from "./shader";
 
@@ -16,7 +17,8 @@ export type BubbleItem = {
 /** A bubble that waits at the top and dives into the others when one of them is hovered. */
 export type Mascot = { label: string; logo: string; tint: string };
 
-export type BubbleOptions = {
+export type BubbleOptions = HeaderActions & {
+  /** Also brings the header: its name, and the close, menu and edit buttons. */
   mascot?: Mascot;
   background?: string;
   /** Colour of the title in the drawer. The subtitle is a fainter version of it. */
@@ -126,8 +128,11 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   let ceilingSpeed = 0;
   let ceilingGoal = 0;
   let linger = 0;
-  // The mascot's radius, the strip it keeps free at the top, and its dive.
+  // The mascot's radius at its perch and in the cluster, the middle of its perch, the strip
+  // the header keeps free at the top, and the dive.
+  let perchRadius = 0;
   let dotRadius = 0;
+  let perchY = 0;
   let perch = 0;
   let perchWall = 0; // keeps the others out of that strip, and lifts while the mascot is away
   let diving = 0; // seconds of thrust left
@@ -191,6 +196,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
 
   const dot = mascot ? bodies[bodies.length - 1] : null;
   const crowd = bodies.filter((b) => b !== dot);
+  const header = mascot ? createHeader(root, mascot.label, options) : null;
 
   // ---- Physics -----------------------------------------------------------
 
@@ -200,10 +206,12 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     let least = 0;
     if (dot) {
       const normal = Math.max(27, Math.min(48, short * 0.078));
-      dot.target = dotRadius = Math.min(normal * color.mascotSize, height * 0.17);
-      perch = dotRadius * 2 + short * 0.05;
-      // Reaches lower than the mascot's normal spot, so that it has bubbles to push.
-      least = normal * 2 + short * 0.1;
+      dotRadius = Math.min(normal * color.mascotSize, height * 0.17);
+      perchRadius = HEADER.mascotRadius * color.mascotSize;
+      perchY = HEADER.mascotY * color.mascotSize;
+      perch = HEADER.height + (HEADER.mascotY + 30) * (color.mascotSize - 1);
+      // Reaches lower than the normal header, so that it has bubbles to push.
+      least = HEADER.height + short * 0.05;
     }
     drawerHeight = info.measure(width, least, height * 0.5);
     if (ceilingGoal) ceilingGoal = drawerHeight;
@@ -251,8 +259,9 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     diving = Math.max(0, diving - dt);
     if (joined) joined += dt;
     if (dot) {
+      dot.target = joined ? dotRadius : perchRadius;
       // The bubble forms the moment the dive starts, and melts away again near the perch.
-      const away = joined || Math.hypot(dot.x - width / 2, dot.y - perch / 2) > dotRadius * 1.5;
+      const away = joined || Math.hypot(dot.x - width / 2, dot.y - perchY) > perchRadius * 1.2;
       skin += ((away ? 1 : 0) - skin) * Math.min(1, dt * (away ? 11 * Math.max(1, color.mascotSpeed) : 6));
     }
 
@@ -275,9 +284,9 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       }
       if (b === dot && !joined) {
         // Back up to its perch, where it bobs a little.
-        const bob = still.matches ? 0 : Math.sin(clock * 1.7) * 90;
+        const bob = still.matches ? 0 : Math.sin(clock * 1.7) * 60;
         ax = (width / 2 - b.x) * 60 - b.vx * 9;
-        ay = (perch / 2 - b.y) * 60 - b.vy * 9 + bob;
+        ay = (perchY - b.y) * 60 - b.vy * 9 + bob;
       } else if (b === dot && diving) {
         const dx = aim.x - b.x;
         const dy = aim.y - b.y;
@@ -349,7 +358,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       const m = b.r + gap;
       if (b.x < m) { b.x = m; b.vx = Math.abs(b.vx) * 0.3; }
       if (b.x > width - m) { b.x = width - m; b.vx = -Math.abs(b.vx) * 0.3; }
-      const top = b === dot ? ceiling : floor;
+      const top = b === dot ? (joined ? ceiling : -height) : floor; // the perch may touch the top edge
       const push = top === ceiling ? Math.max(0, ceilingSpeed) : 0;
       if (b.y < top + m) {
         // The drawer's edge is a moving wall: it shoves the bubble down and flattens it.
@@ -366,7 +375,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   }
 
   function scatter() {
-    if (dot) { dot.x = width / 2; dot.y = perch / 2; }
+    if (dot) { dot.x = width / 2; dot.y = perchY; }
     crowd.forEach((b, i) => {
       const angle = i * 2.4 + b.seed;
       b.x = width / 2 + Math.cos(angle) * width * 0.3;
@@ -494,6 +503,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
     info.place(ceiling);
+    if (dot && header) header.place(dot.x, dot.y, dot.r / HEADER.mascotRadius, !joined && skin < 0.4);
     if (!gl) return;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -673,6 +683,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       gl?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
       info.remove();
+      header?.remove();
       for (const b of bodies) b.button.remove();
     },
   };

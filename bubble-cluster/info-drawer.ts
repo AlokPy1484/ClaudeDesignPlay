@@ -17,12 +17,13 @@ export function createInfoDrawer(root: HTMLElement, items: Info[], textColor: st
     root,
   );
   drawer.className = "bubble-info";
+  // The title keeps clear of the close and menu buttons, which stay on top of the drawer.
   // Screen readers get the same words from the bubble's own button.
   drawer.setAttribute("aria-hidden", "true");
   drawer.style.color = textColor;
-  const text = make("width:100%;box-sizing:border-box", drawer);
-  const title = make("font-weight:650;line-height:1.2;letter-spacing:-.01em;text-wrap:balance", text);
-  const subtitle = make("max-width:68ch;line-height:1.45;opacity:.78", text);
+  const text = make("width:100%;box-sizing:border-box;text-align:center", drawer);
+  const title = make("font-weight:650;line-height:1.2;letter-spacing:-.01em;text-wrap:balance;padding:0 38px", text);
+  const subtitle = make("max-width:68ch;margin-inline:auto;text-wrap:pretty;line-height:1.45;opacity:.78", text);
 
   function fill(item: Info) {
     title.textContent = item.title;

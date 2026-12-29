@@ -157,7 +157,7 @@ void main(){
   glint = max(vec3(0.0), mix(vec3(dot(glint, grey)), glint, saturation));
 
   // The logo floats at the centre and is bent a little by the curved wall.
-  vec2 uv = disc * (1.0 + 0.16 * dot(disc, disc)) - light * vec2(0.018, 0.018);
+  vec2 uv = disc * (1.0 + 0.16 * skin * dot(disc, disc)) - light * vec2(0.018, 0.018);
   uv = uv / (logoSize * (1.0 + pop * 0.34)) * vec2(0.5, -0.5) + 0.5;
   // Popped, it floats above the glass and drops a soft shadow (a blurry mip level).
   float shade = textureLod(logos, vec3(uv - vec2(0.03, 0.07) * pop, info.x), 4.5).a * clamp(pop, 0.0, 1.0);
@@ -166,7 +166,7 @@ void main(){
   vec4 logo = vec4(0.0);
   if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0)
     logo = textureGrad(logos, vec3(uv, info.x), gx, gy);
-  logo.rgb *= 0.9 + 0.14 * disc.y;
+  logo.rgb *= mix(1.0, 0.9 + 0.14 * disc.y, skin);
 
   float body = (0.10 + 0.25 * rim) * edge;
   vec3 lit = 1.0 - exp(-shell * 1.35);

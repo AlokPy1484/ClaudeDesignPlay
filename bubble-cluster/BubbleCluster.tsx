@@ -13,22 +13,25 @@ type Props = BubbleOptions & {
 };
 
 export function BubbleCluster({
-  items, mascot, ref, className, style, onSelect,
+  items, mascot, ref, className, style, onSelect, onClose, onMenu, onEdit,
   color, background, textColor, fill, logoSize, shine,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const bubbles = useRef<Bubbles | null>(null);
-  const select = useRef(onSelect);
+  const actions = useRef({ onSelect, onClose, onMenu, onEdit });
   const latestColor = useRef(color);
   useEffect(() => {
-    select.current = onSelect;
+    actions.current = { onSelect, onClose, onMenu, onEdit };
   });
 
   useEffect(() => {
     const scene = createBubbles(root.current!, items, {
       mascot, background, textColor, fill, logoSize, shine,
       color: latestColor.current,
-      onSelect: (id) => select.current?.(id),
+      onSelect: (id) => actions.current.onSelect?.(id),
+      onClose: () => actions.current.onClose?.(),
+      onMenu: () => actions.current.onMenu?.(),
+      onEdit: () => actions.current.onEdit?.(),
     });
     bubbles.current = scene;
     return () => {
