@@ -4,13 +4,14 @@ export const VERTEX = `#version 300 es
 layout(location=0) in vec4 body;   // centre x, y and radius in css px, logo layer
 layout(location=1) in vec4 motion; // squash vector x, y, hover 0-1, random seed
 layout(location=2) in vec3 tint;   // light inside the bubble
-layout(location=4) in vec2 state;  // logo pop (springs past 1), and 0-1 for stepping back
+layout(location=4) in vec3 state;  // logo pop (springs past 1), stepping back 0-1, bubble there 0-1
 layout(location=3) in vec3 paint;  // film colour, for the single and logo modes
 uniform vec2 view;
 out vec2 disc;
 out float radius;
 flat out vec4 info; // layer, hover, seed, step back
 flat out float pop;
+flat out float skin;
 flat out vec3 glow;
 flat out vec3 ink;
 void main(){
@@ -25,6 +26,7 @@ void main(){
   radius = body.z;
   info = vec4(body.w, motion.z, motion.w, state.y);
   pop = state.x;
+  skin = state.z;
   glow = tint;
   ink = paint;
 }`;
@@ -55,6 +57,7 @@ in vec2 disc;
 in float radius;
 flat in vec4 info;
 flat in float pop;
+flat in float skin;
 flat in vec3 glow;
 flat in vec3 ink;
 out vec4 color;
@@ -117,14 +120,16 @@ vec3 film(vec3 n, float seed){
 }
 
 void main(){
-  float r = length(disc);
+  if (length(disc) > 1.0) discard;
+  // The bubble can be scaled and faded on its own, while the logo stays as it is.
+  vec2 ball = disc / mix(0.45, 1.0, skin);
+  float r = length(ball);
   float px = fwidth(r);
-  float edge = 1.0 - smoothstep(1.0 - px * 1.5, 1.0, r);
-  if (edge <= 0.0) discard;
+  float edge = (1.0 - smoothstep(1.0 - px * 1.5, 1.0, r)) * skin;
 
   // The flat disc becomes a sphere: this is the surface direction at this pixel.
   float z = sqrt(max(0.0, 1.0 - r * r));
-  vec3 n = vec3(disc, z);
+  vec3 n = vec3(ball, z);
   float rim = pow(1.0 - z, 2.6);
   float mirror = 0.055 + 0.8 * rim; // glass reflects more at grazing angles
 
@@ -132,7 +137,7 @@ void main(){
 
   // Front wall, then the far wall seen from inside, which flips the room upside down.
   vec3 seen = reflect(vec3(0.0, 0.0, -1.0), n);
-  vec3 inner = normalize(vec3(-disc * 0.86, z + 0.12));
+  vec3 inner = normalize(vec3(-ball * 0.86, z + 0.12));
   vec3 behind = reflect(vec3(0.0, 0.0, -1.0), inner);
 
   vec3 tinted = mix(vec3(1.0), soap * 1.6, mode == 0 ? 0.72 : 0.72 + 0.28 * amount);
@@ -144,7 +149,7 @@ void main(){
   shell *= shine;
 
   // Logo colour scattered through the bubble, pooling opposite the main light.
-  float pool = smoothstep(-0.5, 1.0, dot(disc, normalize(vec2(0.5, -0.85))));
+  float pool = smoothstep(-0.5, 1.0, dot(ball, normalize(vec2(0.5, -0.85))));
   shell += glow * (0.035 + 0.30 * pool * r * r + 0.16 * rim) * (1.0 + info.y * 0.9);
 
   vec3 grey = vec3(0.299, 0.587, 0.114);
@@ -152,7 +157,7 @@ void main(){
   glint = max(vec3(0.0), mix(vec3(dot(glint, grey)), glint, saturation));
 
   // The logo floats at the centre and is bent a little by the curved wall.
-  vec2 uv = disc * (1.0 + 0.16 * r * r) - light * vec2(0.018, 0.018);
+  vec2 uv = disc * (1.0 + 0.16 * dot(disc, disc)) - light * vec2(0.018, 0.018);
   uv = uv / (logoSize * (1.0 + pop * 0.34)) * vec2(0.5, -0.5) + 0.5;
   // Popped, it floats above the glass and drops a soft shadow (a blurry mip level).
   float shade = textureLod(logos, vec3(uv - vec2(0.03, 0.07) * pop, info.x), 4.5).a * clamp(pop, 0.0, 1.0);
@@ -163,7 +168,7 @@ void main(){
     logo = textureGrad(logos, vec3(uv, info.x), gx, gy);
   logo.rgb *= 0.9 + 0.14 * disc.y;
 
-  float body = 0.10 + 0.25 * rim;
+  float body = (0.10 + 0.25 * rim) * edge;
   vec3 lit = 1.0 - exp(-shell * 1.35);
   if (mode != 0) {
     // Scale all three channels together, so a picked colour keeps its hue when it gets bright.
@@ -171,11 +176,11 @@ void main(){
     lit = shell / peak * (1.0 - exp(-peak * 1.35));
   }
   lit = 1.0 - (1.0 - lit) * exp(-glint * 1.35); // the highlight goes on top and can reach white
-  lit *= 1.0 - 0.6 * shade;
+  lit *= (1.0 - 0.6 * shade) * edge;
   float lift = clamp(pop, 0.0, 1.0);
   vec3 c = mix(lit, lit * (1.0 - logo.a), lift) + logo.rgb * (1.0 - lit * 0.75 * (1.0 - lift));
   // A grain too fine to see, which stops dark gradients from banding.
-  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0 * edge;
   // While another bubble is active this one fades back a little.
-  color = vec4(c, max(logo.a, body)) * edge * (1.0 - dim * info.w);
+  color = vec4(c, max(logo.a, body)) * (1.0 - dim * info.w);
 }`;

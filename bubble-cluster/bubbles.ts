@@ -53,7 +53,7 @@ type Body = {
 
 const LOGO_PX = 512;
 const STEP = 1 / 120;
-const STRIDE = 16;
+const STRIDE = 17;
 
 const MODES = { rainbow: 0, gradient: 1, single: 2, logo: 2 };
 
@@ -132,6 +132,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   let perchWall = 0; // keeps the others out of that strip, and lifts while the mascot is away
   let diving = 0; // seconds of thrust left
   let joined = 0; // seconds since it left its perch, 0 while it's there
+  let skin = 0; // 0 = just the mascot's logo, 1 = its bubble is fully there
   let onDot = false; // the mouse is on the mascot
   let held: { body: Body; dx: number; dy: number; moved: number } | null = null;
 
@@ -248,6 +249,11 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const middle = (floor + height) / 2;
     diving = Math.max(0, diving - dt);
     if (joined) joined += dt;
+    if (dot) {
+      // The bubble forms the moment the dive starts, and melts away again near the perch.
+      const away = joined || Math.hypot(dot.x - width / 2, dot.y - perch / 2) > dotRadius * 1.5;
+      skin += ((away ? 1 : 0) - skin) * Math.min(1, dt * (away ? 11 * Math.max(1, color.mascotSpeed) : 6));
+    }
 
     for (const b of bodies) {
       b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
@@ -395,7 +401,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-    [[4, 0], [4, 4], [3, 8], [3, 11], [2, 14]].forEach(([count, offset], i) => {
+    [[4, 0], [4, 4], [3, 8], [3, 11], [3, 14]].forEach(([count, offset], i) => {
       gl!.enableVertexAttribArray(i);
       gl!.vertexAttribPointer(i, count, gl!.FLOAT, false, STRIDE * 4, offset * 4);
       gl!.vertexAttribDivisor(i, 1);
@@ -460,19 +466,20 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     canvas.style.display = on ? "none" : "block";
     if (on) root.style.background = background;
     bodies.forEach((b, i) => {
-      b.button.style.background = on
-        ? `url("${cast[i].logo.replace(/"/g, "%22")}") center/42% no-repeat, radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${cast[i].tint}66 100%)`
-        : "none";
+      const logo = `url("${cast[i].logo.replace(/"/g, "%22")}") center/${b === dot ? 65 : 42}% no-repeat`;
+      const glass = `radial-gradient(circle at 32% 24%, #fff9 0 4%, #fff2 12%, transparent 32%), radial-gradient(circle, transparent 55%, ${cast[i].tint}66 100%)`;
+      b.button.style.background = !on ? "none" : b === dot ? logo : `${logo}, ${glass}`;
     });
   }
 
   function draw() {
-    // The mascot's logo is drawn larger, because its face has to read at a small size.
+    // The mascot's logo is drawn larger so that its face reads at a small size, and larger
+    // still without the bubble, so it seems to slip inside as the bubble forms.
     bodies.forEach((b, i) => {
       const light = color.glow === "off" ? 0 : color.glowAmount;
       const glow = (color.glow === "custom" ? glowing : b.tint).map((v) => v * light);
       const paint = color.mode === "logo" ? b.tint : single;
-      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop + (b === dot ? 0.75 : 0), b.dim], i * STRIDE);
+      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop + (b === dot ? 0.75 + (1 - skin) * 1.1 : 0), b.dim, b === dot ? skin : 1], i * STRIDE);
       b.button.style.width = b.button.style.height = `${b.r * 2}px`;
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
