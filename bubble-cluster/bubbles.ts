@@ -129,6 +129,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   // The mascot's radius, the strip it keeps free at the top, and its dive.
   let dotRadius = 0;
   let perch = 0;
+  let perchWall = 0; // keeps the others out of that strip, and lifts while the mascot is away
   let diving = 0; // seconds of thrust left
   let joined = 0; // seconds since it left its perch, 0 while it's there
   let onDot = false; // the mouse is on the mascot
@@ -191,9 +192,25 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
 
   // ---- Physics -----------------------------------------------------------
 
+  /** Works out the mascot's spot and the drawer's height, then everything that depends on them. */
+  function measure() {
+    const short = Math.min(width, height);
+    let least = 0;
+    if (dot) {
+      const normal = Math.max(27, Math.min(48, short * 0.078));
+      dot.target = dotRadius = Math.min(normal * color.mascotSize, height * 0.17);
+      perch = dotRadius * 2 + short * 0.05;
+      // Reaches lower than the mascot's normal spot, so that it has bubbles to push.
+      least = normal * 2 + short * 0.1;
+    }
+    drawerHeight = info.measure(width, least, height * 0.5);
+    if (ceilingGoal) ceilingGoal = drawerHeight;
+    size();
+  }
+
   /** Sizes the bubbles for the room below the drawer. They only shrink if they wouldn't fit. */
   function size() {
-    const room = height - Math.max(ceilingGoal, perch);
+    const room = height - (ceilingGoal || perch);
     const taken = ceilingGoal ? Math.PI * dotRadius * dotRadius : 0; // the mascot needs space too
     let area = 0;
     for (const b of crowd) area += Math.PI * b.weight * b.weight;
@@ -226,7 +243,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       ceiling = Math.max(0, ceiling + ceilingSpeed * dt);
     }
 
-    const floor = Math.max(ceiling, perch); // how high the crowd may rise
+    perchWall += ((joined ? 0 : perch) - perchWall) * Math.min(1, dt * 9);
+    const floor = Math.max(ceiling, perchWall); // how high the crowd may rise
     const middle = (floor + height) / 2;
     diving = Math.max(0, diving - dt);
     if (joined) joined += dt;
@@ -235,7 +253,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       b.vr += ((b.target - b.r) * 90 - b.vr * 13) * dt;
       b.r = Math.max(0, b.r + b.vr * dt);
       const on = active === b || (b === dot && onDot) ? 1 : 0;
-      const faded = active && !on && (b !== dot || joined > 0.9) ? 1 : 0; // Dot stays lit for its dive
+      const faded = active && !on && (b !== dot || (joined > 0.9 && !diving)) ? 1 : 0; // Dot stays lit for its dive
       b.hover += (on - b.hover) * Math.min(1, dt * 9);
       b.dim += (faded - b.dim) * Math.min(1, dt * 9);
       // Loose enough to overshoot, which is what makes it a pop.
@@ -255,7 +273,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         ay = (perch / 2 - b.y) * 60 - b.vy * 9 + bob;
       } else if (b === dot && diving) {
         ax = (width / 2 - b.x) * 40;
-        ay = b.vy < TOP_SPEED ? DIVE : 0;
+        ay = b.vy < TOP_SPEED * color.mascotSpeed ? DIVE * color.mascotSpeed ** 2 : 0;
         if (b.y > middle) diving = 0;
       }
       if (held?.body === b) {
@@ -321,7 +339,8 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         // The drawer's edge is a moving wall: it shoves the bubble down and flattens it.
         const hit = push - b.vy;
         b.y = top + m;
-        if (hit > 0) {
+        if (b === dot) b.vy = Math.max(0, b.vy); // keeps its own speed, however fast the drawer is
+        else if (hit > 0) {
           b.wx += Math.min(1.2, hit / 400);
           b.vy = Math.max(Math.abs(b.vy) * 0.3, push);
         }
@@ -477,9 +496,9 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     if (goal === ceilingGoal) return;
     ceilingGoal = goal;
     joined = goal ? 1e-6 : 0;
-    diving = goal && !still.matches ? 0.5 : 0;
+    diving = goal && !still.matches ? 0.5 / Math.min(1, color.mascotSpeed) : 0;
     if (dot && diving) {
-      dot.vy = 700; // starts fast, and stretches as it goes
+      dot.vy = 700 * color.mascotSpeed; // starts fast, and stretches as it goes
       dot.wx -= 2;
     }
     size();
@@ -592,15 +611,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    const short = Math.min(w, h);
-    if (dot) {
-      dot.target = dotRadius = Math.max(27, Math.min(48, short * 0.078));
-      perch = dotRadius * 2 + short * 0.05;
-    }
-    // Always reaches lower than the mascot's spot, so that it has something to push.
-    drawerHeight = info.measure(w, perch && perch + short * 0.05, h * 0.5);
-    if (ceilingGoal) ceilingGoal = drawerHeight;
-    size();
+    measure();
     if (!placed) { scatter(); placed = true; }
     if (still.matches) settle();
     draw();
@@ -623,8 +634,13 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
       wake();
     },
     setColor(next) {
+      const before = color.mascotSize;
       color = { ...defaultColor, ...next };
       applyColor();
+      if (color.mascotSize !== before && placed) {
+        measure();
+        if (still.matches) settle();
+      }
       wake();
     },
     dispose() {

@@ -1,4 +1,4 @@
-/** Everything that decides a bubble's colour. The reflections' shape and brightness live elsewhere. */
+/** Everything the panel can change: mostly colour, then the hover and the mascot. The reflections' shape and brightness live elsewhere. */
 export type BubbleColor = {
   /**
    * rainbow: real soap film colours, worked out from the wall's thickness.
@@ -45,6 +45,10 @@ export type BubbleColor = {
 
   /** How far the other bubbles fade while one is hovered. 0 = not at all, 1 = gone. */
   dim: number;
+  /** Size of the mascot's bubble. 1 is its normal size. */
+  mascotSize: number;
+  /** How fast the mascot shoots down. 1 is its normal speed, 2 is twice as fast. */
+  mascotSpeed: number;
 };
 
 export const defaultColor: BubbleColor = {
@@ -58,7 +62,7 @@ export const defaultColor: BubbleColor = {
   amount: 0.85, strength: 1, spread: 0.38, center: 0.15, saturation: 1,
   bands: 1, angle: 0, swirl: 0.4, speed: 0.22, shift: 0, variation: 0, contrast: 0.5,
   glow: "logo", glowColor: "#4d8dff", glowAmount: 1,
-  dim: 0.5,
+  dim: 0.5, mascotSize: 1, mascotSpeed: 1,
 };
 
 const evenly = (...colors: string[]) => colors.map((color, i) => ({ color, at: +(i / colors.length).toFixed(2) }));

@@ -1,7 +1,7 @@
 import { bakeGradient, defaultColor, presets, type BubbleColor } from "./color";
 
 type SliderKey = { [K in keyof BubbleColor]: BubbleColor[K] extends number ? K : never }[keyof BubbleColor];
-type Slider = { key: SliderKey; label: string; hint: string; max: number; step?: number; unit?: string; modes?: BubbleColor["mode"][] };
+type Slider = { key: SliderKey; label: string; hint: string; min?: number; max: number; step?: number; unit?: string; modes?: BubbleColor["mode"][] };
 
 const MODES: [BubbleColor["mode"], string][] = [
   ["rainbow", "Rainbow"], ["gradient", "Gradient"], ["single", "One color"], ["logo", "Logo color"],
@@ -25,6 +25,10 @@ const PATTERN: Slider[] = [
   { key: "speed", label: "Flow speed", hint: "0 freezes the colors.", max: 1.5 },
 ];
 
+const DOT: Slider[] = [
+  { key: "mascotSize", label: "Size", hint: "1 is the normal size.", min: 0.5, max: 2, step: 0.05, unit: "×" },
+  { key: "mascotSpeed", label: "Dive speed", hint: "How fast Dot shoots down when you hover a bubble.", min: 0.2, max: 3, step: 0.05, unit: "×" },
+];
 const HOVER: Slider = {
   key: "dim", label: "Fade other bubbles", hint: "While you hover one. 0 leaves them as they are, 1 hides them.", max: 1,
 };
@@ -40,6 +44,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>, onChange: (color: BubbleColor) => void) {
   let color: BubbleColor = structuredClone({ ...defaultColor, ...start });
   const syncs: (() => void)[] = [];
+  // Presets are palettes, so they leave these alone.
+  const kept = () => ({ dim: color.dim, mascotSize: color.mascotSize, mascotSpeed: color.mascotSpeed });
   const sync = () => syncs.forEach((run) => run());
   const set = (patch: Partial<BubbleColor>) => {
     color = { ...color, ...patch };
@@ -47,9 +53,9 @@ export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>,
     onChange(color);
   };
 
-  function slider({ key, label, hint, max, step = 0.01, unit = "", modes }: Slider) {
+  function slider({ key, label, hint, min = 0, max, step = 0.01, unit = "", modes }: Slider) {
     const id = `bubble-${key}`;
-    const range = el("input", { type: "range", id, min: "0", max: String(max), step: String(step) });
+    const range = el("input", { type: "range", id, min: String(min), max: String(max), step: String(step) });
     const value = el("output", { htmlFor: id });
     range.setAttribute("aria-describedby", `${id}-hint`);
     range.addEventListener("input", () => set({ [key]: Number(range.value) }));
@@ -104,9 +110,9 @@ export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>,
   const presetRow = el("div", { className: "presets" });
   for (const [name, preset] of Object.entries(presets)) {
     const button = el("button", { type: "button" }, name);
-    button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset, dim: color.dim }))); // a palette, so it leaves the hover alone
+    button.addEventListener("click", () => set(structuredClone({ ...defaultColor, ...preset, ...kept() })));
     syncs.push(() => {
-      const target = { ...defaultColor, ...preset, dim: color.dim };
+      const target = { ...defaultColor, ...preset, ...kept() };
       const same = (Object.keys(target) as (keyof BubbleColor)[]).every((k) => JSON.stringify(target[k]) === JSON.stringify(color[k]));
       button.setAttribute("aria-pressed", String(same));
     });
@@ -230,6 +236,8 @@ export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>,
     glowAmount,
     el("h2", {}, "Hover"),
     slider(HOVER),
+    el("h2", {}, "Dot bubble"),
+    ...DOT.map(slider),
     el("div", { className: "actions" }, copy, reset),
     code,
   );
