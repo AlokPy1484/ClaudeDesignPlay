@@ -47,8 +47,8 @@ export function createHeader(root: HTMLElement, name: string, actions: HeaderAct
   );
   const edit = button(
     `Edit ${name}`,
-    `left:0;top:0;width:28px;height:28px;border-radius:50%;background:#212121`,
-    icon(28, `<g transform="rotate(45 14 14)" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="M10.9 8.1a3.1 3.1 0 0 1 6.2 0v9.7c0 1.6-1.5 3.4-3.1 5.6-1.6-2.2-3.1-4-3.1-5.6zM10.9 9.6h6.2"/></g>`),
+    `left:0;top:0;width:28px;height:28px;border-radius:50%`,
+    icon(28, `<g transform="rotate(45 14 14)" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.9 8.1a3.1 3.1 0 0 1 6.2 0v9.7c0 1.6-1.5 3.4-3.1 5.6-1.6-2.2-3.1-4-3.1-5.6zM10.9 9.6h6.2"/></g>`),
     actions.onEdit,
   );
   const title = document.createElement("div");
@@ -58,7 +58,16 @@ export function createHeader(root: HTMLElement, name: string, actions: HeaderAct
   root.append(title);
 
   let visible = true;
+  let grey = -1;
   return {
+    /** The edit button's circle, 0 black to 1 white. */
+    shade(value: number) {
+      if (value === grey) return;
+      grey = value;
+      const level = Math.round(value * 255);
+      edit.style.background = `rgb(${level},${level},${level})`;
+      edit.style.color = value < 0.46 ? "#fff" : "#0b0b0c";
+    },
     /**
      * The edit button stays on the mascot wherever it goes; `scale` is the logo's current size
      * and `ride` the button's opacity. The name belongs to the perch, sized by `perch`.

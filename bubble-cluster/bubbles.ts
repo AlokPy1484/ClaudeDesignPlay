@@ -262,7 +262,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     // The button makes the first part of the trip fully visible. Slow dives stretch that out.
     const pace = Math.min(1, color.mascotSpeed);
     if (!joined && skin < 0.4) ride = Math.min(1, ride + dt * 5);
-    else if (!joined || joined > 0.14 / pace) ride = Math.max(0, ride - dt * 4.5 * pace);
+    else if (!joined || joined > color.editStay / pace) ride = Math.max(0, ride - dt * 4.5 * pace);
     if (dot) {
       dot.target = joined ? dotRadius : perchRadius;
       // The bubble forms the moment the dive starts, and melts away again near the perch.
@@ -511,6 +511,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     if (dot && header) {
       // The logo shrinks as the bubble forms around it, and the button keeps to its edge.
       const logo = (1 + 0.34 * 1.85 * (1 - skin)) / (1 + 0.34 * 1.85);
+      header.shade(color.editShade);
       header.place(dot.x, dot.y, dot.r / HEADER.mascotRadius * logo, ride, perchRadius / HEADER.mascotRadius, !joined && skin < 0.4);
     }
     if (!gl) return;

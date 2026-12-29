@@ -28,6 +28,8 @@ const PATTERN: Slider[] = [
 const DOT: Slider[] = [
   { key: "mascotSize", label: "Size", hint: "1 is the normal size.", min: 0.5, max: 2, step: 0.05, unit: "×" },
   { key: "mascotSpeed", label: "Dive speed", hint: "How fast Dot shoots down when you hover a bubble.", min: 0.2, max: 3, step: 0.05, unit: "×" },
+  { key: "editShade", label: "Pencil shade", hint: "The pencil button's circle. 0 is black, 1 is white.", max: 1 },
+  { key: "editStay", label: "Pencil stays for", hint: "How long it rides down with Dot before it fades.", max: 2, unit: " s" },
 ];
 const HOVER: Slider = {
   key: "dim", label: "Fade other bubbles", hint: "While you hover one. 0 leaves them as they are, 1 hides them.", max: 1,
@@ -45,7 +47,7 @@ export function createColorPanel(root: HTMLElement, start: Partial<BubbleColor>,
   let color: BubbleColor = structuredClone({ ...defaultColor, ...start });
   const syncs: (() => void)[] = [];
   // Presets are palettes, so they leave these alone.
-  const kept = () => ({ dim: color.dim, mascotSize: color.mascotSize, mascotSpeed: color.mascotSpeed });
+  const kept = () => ({ dim: color.dim, mascotSize: color.mascotSize, mascotSpeed: color.mascotSpeed, editShade: color.editShade, editStay: color.editStay });
   const sync = () => syncs.forEach((run) => run());
   const set = (patch: Partial<BubbleColor>) => {
     color = { ...color, ...patch };
