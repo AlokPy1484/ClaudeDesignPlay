@@ -131,6 +131,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   let perch = 0;
   let perchWall = 0; // keeps the others out of that strip, and lifts while the mascot is away
   let diving = 0; // seconds of thrust left
+  const aim = { x: 0, y: 0 }; // where this dive is headed, somewhere else each time
   let joined = 0; // seconds since it left its perch, 0 while it's there
   let skin = 0; // 0 = just the mascot's logo, 1 = its bubble is fully there
   let onDot = false; // the mouse is on the mascot
@@ -223,7 +224,7 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     for (const b of crowd) b.target = b.weight * scale;
   }
 
-  /** Bigger bubbles are heavier. The mascot is small, so it gets extra weight to plough through. */
+  /** Bigger bubbles are heavier. The mascot is small, so it gets extra weight to break in. */
   function mass(b: Body) {
     if (held?.body === b) return 1e9;
     const area = b.r * b.r + 1;
@@ -278,9 +279,18 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
         ax = (width / 2 - b.x) * 60 - b.vx * 9;
         ay = (perch / 2 - b.y) * 60 - b.vy * 9 + bob;
       } else if (b === dot && diving) {
-        ax = (width / 2 - b.x) * 40;
-        ay = b.vy < TOP_SPEED * color.mascotSpeed ? DIVE * color.mascotSpeed ** 2 : 0;
-        if (b.y > middle) diving = 0;
+        const dx = aim.x - b.x;
+        const dy = aim.y - b.y;
+        const far = Math.hypot(dx, dy) || 1;
+        const thrust = Math.hypot(b.vx, b.vy) < TOP_SPEED * color.mascotSpeed ? DIVE * color.mascotSpeed ** 2 : 0;
+        ax = (dx / far) * thrust;
+        ay = (dy / far) * thrust;
+        if (dy <= 0 || far < b.r * 0.5) {
+          // It's in. From here on it's a bubble like any other, with the same pull to the centre.
+          diving = 0;
+          b.vx *= 0.3;
+          b.vy *= 0.3;
+        }
       }
       if (held?.body === b) {
         ax = (pointer.x + held.dx - b.x) * 260 - b.vx * 22;
@@ -473,13 +483,13 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
   }
 
   function draw() {
-    // The mascot's logo is drawn larger so that its face reads at a small size, and larger
-    // still without the bubble, so it seems to slip inside as the bubble forms.
+    // Without its bubble the mascot's logo is drawn larger, so it seems to slip inside as
+    // the bubble forms.
     bodies.forEach((b, i) => {
       const light = color.glow === "off" ? 0 : color.glowAmount;
       const glow = (color.glow === "custom" ? glowing : b.tint).map((v) => v * light);
       const paint = color.mode === "logo" ? b.tint : single;
-      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop + (b === dot ? 0.75 + (1 - skin) * 1.1 : 0), b.dim, b === dot ? skin : 1], i * STRIDE);
+      data.set([b.x, b.y, b.r, i, b.qx, b.qy, b.hover, b.seed, ...glow, ...paint, b.pop + (b === dot ? (1 - skin) * 1.85 : 0), b.dim, b === dot ? skin : 1], i * STRIDE);
       b.button.style.width = b.button.style.height = `${b.r * 2}px`;
       b.button.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`;
     });
@@ -505,7 +515,12 @@ export function createBubbles(root: HTMLElement, items: BubbleItem[], options: B
     joined = goal ? 1e-6 : 0;
     diving = goal && !still.matches ? 0.5 / Math.min(1, color.mascotSpeed) : 0;
     if (dot && diving) {
-      dot.vy = 700 * color.mascotSpeed; // starts fast, and stretches as it goes
+      // Left or right of the middle, because the pull to the centre brings it in anyway.
+      aim.x = width * (0.5 + (Math.random() < 0.5 ? -1 : 1) * (0.14 + Math.random() * 0.22));
+      aim.y = goal + (height - goal) * (0.2 + Math.random() * 0.5);
+      const far = Math.hypot(aim.x - dot.x, aim.y - dot.y) || 1;
+      dot.vx = ((aim.x - dot.x) / far) * 700 * color.mascotSpeed;
+      dot.vy = ((aim.y - dot.y) / far) * 700 * color.mascotSpeed; // starts fast, and stretches as it goes
       dot.wx -= 2;
     }
     size();
