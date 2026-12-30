@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choose your pet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{ bg }}; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; ">
+<h1 style="margin: 0; position: absolute; left: 24px; top: 64px; width: 330px; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em">Who are you raising?</h1>
+<svg width="390" height="300" viewBox="0 0 390 300" aria-hidden="true" style="position: absolute; left: 0; top: 330px"><ellipse cx="195" cy="170" rx="270" ry="130" fill="#fff" opacity=".38"></ellipse></svg>
+<div style="position: absolute; left: -25px; top: 92px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ 1 }}" mood="calm" width="440px" hint-size="440px,456px"></dc-import></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 312px; padding: 24px 24px 32px; background: #fff; border-radius: 32px 32px 0 0; display: flex; flex-direction: column; gap: 18px">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{ options }}" as="o" hint-placeholder-count="4"><button type="button" onClick="{{ o.pick }}" aria-label="{{ o.label }}" aria-pressed="{{ o.on }}" style="height: 84px; padding: 0 0 12px; overflow: hidden; border: 0; border-radius: 22px; background: {{ o.bg }}; box-shadow: {{ o.ring }}; display: flex; align-items: center; justify-content: center; cursor: pointer"><dc-import name="Pet" pet="{{ o.id }}" stage="{{ 1 }}" width="96px" hint-size="96px,99px"></dc-import></button></sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="petname" style="font-size: 15px; font-weight: 600">Give it a name</label>
+<input id="petname" type="text" maxlength="12" value="{{ petName }}" onChange="{{ rename }}" style="height: 52px; box-sizing: border-box; border: 2px solid #261A3B; border-radius: 18px; padding: 0 18px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; color: #261A3B; background: #fff"></div>
+<button type="button" onClick="{{ onAdopt }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: #261A3B; color: #fff; flex: none">Take {{ petName }} home</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "onAdopt": {"editor": null}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+state = { pet: null, name: null };
+renderVals() {
+  const PETS = { dragon: { bg: '#FFC83D', kind: 'dragon' }, fox: { bg: '#8AD2F2', kind: 'fox' }, cat: { bg: '#FFA9BC', kind: 'cat' }, bunny: { bg: '#FF8A6B', kind: 'bunny' } };
+  const NAMES = { dragon: 'Ember', fox: 'Maple', cat: 'Miso', bunny: 'Mochi' };
+  const pet = this.state.pet ?? this.props.pet ?? 'dragon';
+  const petName = this.state.name ?? NAMES[pet];
+  return {
+    pet, petName, bg: PETS[pet].bg,
+    rename: (e) => this.setState({ name: e.target.value }),
+    onAdopt: () => (this.props.onAdopt ?? (() => {}))(pet, petName.trim() || NAMES[pet]),
+    options: Object.keys(PETS).map((id) => ({ id, bg: PETS[id].bg, on: id === pet, label: 'Choose the ' + id, ring: id === pet ? '0 0 0 3px #fff, 0 0 0 6px #261A3B' : 'none', pick: () => this.setState({ pet: id }) })),
+  };
+}
+}
+</script>
+</body>
+</html>

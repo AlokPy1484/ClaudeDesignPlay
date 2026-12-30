@@ -1,0 +1,157 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-30T07:10:00Z"
+ },
+ "title": "Pet focus timer app",
+ "launch": {
+  "view": "canvas",
+  "page": "screens"
+ },
+ "pages": [
+  {
+   "id": "screens",
+   "name": "Screens"
+  },
+  {
+   "id": "parts",
+   "name": "Parts"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "is_interactive": true,
+   "page": "screens",
+   "radius": 40,
+   "title": "Try it: playable prototype"
+  },
+  "Choose.dc.html": {
+   "x": 550,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "is_interactive": true,
+   "title": "1 Choose your pet"
+  },
+  "Home.dc.html": {
+   "x": 1020,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "is_interactive": true,
+   "title": "2 Set the timer"
+  },
+  "Focus.dc.html": {
+   "x": 1490,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "title": "3 Focus cooks the meal"
+  },
+  "Fed.dc.html": {
+   "x": 1960,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "title": "4 Pet is fed and grows"
+  },
+  "GaveUp.dc.html": {
+   "x": 2430,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "title": "5 If you give up"
+  },
+  "Growth.dc.html": {
+   "x": 2900,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "title": "6 Growth"
+  },
+  "Stats.dc.html": {
+   "x": 3370,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "radius": 40,
+   "is_interactive": true,
+   "title": "7 Stats"
+  },
+  "Lineup.dc.html": {
+   "x": 550,
+   "y": 964,
+   "w": 1240,
+   "h": 1230,
+   "page": "screens",
+   "title": "Every pet, every stage"
+  },
+  "Pet.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 280,
+   "h": 290,
+   "page": "parts",
+   "title": "Pet"
+  },
+  "Food.dc.html": {
+   "x": 400,
+   "y": 0,
+   "w": 96,
+   "h": 96,
+   "page": "parts",
+   "title": "Food"
+  },
+  "Bowl.dc.html": {
+   "x": 616,
+   "y": 0,
+   "w": 190,
+   "h": 130,
+   "page": "parts",
+   "title": "Bowl"
+  },
+  "Nav.dc.html": {
+   "x": 926,
+   "y": 0,
+   "w": 390,
+   "h": 88,
+   "page": "parts",
+   "title": "Tab bar"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Choose.dc.html",
+  "Home.dc.html",
+  "Focus.dc.html",
+  "Fed.dc.html",
+  "GaveUp.dc.html",
+  "Growth.dc.html",
+  "Stats.dc.html",
+  "Lineup.dc.html",
+  "Pet.dc.html",
+  "Food.dc.html",
+  "Bowl.dc.html",
+  "Nav.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

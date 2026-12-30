@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gave up</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #C9C2D6; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; ">
+<h1 style="margin: 0; position: absolute; left: 24px; right: 24px; top: 64px; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em">Dinner got spilled</h1>
+<svg width="390" height="320" viewBox="0 0 390 320" aria-hidden="true" style="position: absolute; left: 0; top: 260px"><ellipse cx="195" cy="190" rx="280" ry="120" fill="#fff" opacity=".35"></ellipse></svg>
+<div style="position: absolute; left: -36px; top: 122px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="sad" width="350px" hint-size="350px,362px"></dc-import></div>
+<div style="position: absolute; left: 188px; top: 412px; transform: scaleY(-1)"><dc-import name="Bowl" count="{{ 0 }}" kind="{{ food }}" hint-size="190px,130px"></dc-import></div>
+<div style="position: absolute; left: 150px; top: 500px; transform: rotate(-24deg)"><dc-import name="Food" kind="{{ food }}" size="44px" hint-size="44px,44px"></dc-import></div>
+<div style="position: absolute; left: 228px; top: 512px; transform: rotate(78deg)"><dc-import name="Food" kind="{{ food }}" size="44px" hint-size="44px,44px"></dc-import></div>
+<div style="position: absolute; left: 312px; top: 494px; transform: rotate(16deg)"><dc-import name="Food" kind="{{ food }}" size="44px" hint-size="44px,44px"></dc-import></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 268px; padding: 28px 24px 32px; background: #fff; border-radius: 32px 32px 0 0; display: flex; flex-direction: column; justify-content: space-between">
+<div style="font-size: 20px; line-height: 1.350; font-weight: 600">{{ petName }} goes hungry this time, but keeps everything it has grown so far. Try a shorter meal?</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><button type="button" onClick="{{ retry }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: #261A3B; color: #fff">Cook berries in 10 minutes</button><button type="button" onClick="{{ home }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; height: 44px; background: none; color: #261A3B; font-size: 17px">Not now</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "petName": {"editor": null}, "stage": {"editor": null}, "minutes": {"editor": null}, "onRetry": {"editor": null}, "onHome": {"editor": null}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
+  return { pet: this.props.pet ?? 'dragon', petName: this.props.petName ?? 'Ember', stage: this.props.stage ?? 2, food: foodFor(this.props.minutes ?? 25)[1], retry: this.props.onRetry ?? (() => {}), home: this.props.onHome ?? (() => {}) };
+}
+}
+</script>
+</body>
+</html>

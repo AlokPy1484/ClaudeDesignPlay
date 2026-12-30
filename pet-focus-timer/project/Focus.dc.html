@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focusing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #1D1640; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; color: #fff;">
+<svg width="390" height="844" viewBox="0 0 390 844" aria-hidden="true" style="position: absolute; inset: 0"><path d="M195 0 L470 560 H-80 Z" fill="#2C2358"></path><path d="M0 560 H390 V844 H0 Z" fill="#150F31"></path><path d="M195 0 V46" stroke="#5A4E94" stroke-width="4"></path><path d="M150 82 C152 58 170 46 195 46 C220 46 238 58 240 82 Z" fill="{{ bg }}"></path><ellipse cx="195" cy="83" rx="22" ry="8" fill="#FFF6D6"></ellipse></svg>
+<div style="position: absolute; left: 35px; top: 158px; width: 320px; height: 320px">
+<svg viewBox="0 0 320 320" width="320" height="320" aria-hidden="true" style="display: block"><circle cx="160" cy="160" r="122" fill="#3A2F70"></circle><circle cx="160" cy="160" r="142" fill="none" stroke="#46397F" stroke-width="16"></circle><circle cx="160" cy="160" r="142" fill="none" stroke="{{ bg }}" stroke-width="16" stroke-linecap="round" stroke-dasharray="{{ dash }}" transform="rotate(-90 160 160)"></circle></svg>
+<div style="position: absolute; left: 15px; top: -44px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="calm" width="290px" hint-size="290px,300px"></dc-import></div>
+<div style="position: absolute; left: 65px; top: 176px"><dc-import name="Bowl" count="{{ count }}" kind="{{ food }}" hint-size="190px,130px"></dc-import></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; top: 504px; text-align: center; font-size: 92px; line-height: 1; font-weight: 800; letter-spacing: -.02em">{{ clock }}</div>
+<div style="position: absolute; left: 40px; right: 40px; top: 612px; text-align: center; font-size: 20px; line-height: 1.300; font-weight: 600; text-wrap: balance">{{ line }}</div>
+<button type="button" onClick="{{ quit }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; position: absolute; left: 115px; width: 160px; top: 740px; height: 52px; background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #7A6CB8; font-size: 18px">Give up</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "stage": {"editor": null}, "petName": {"editor": null}, "minutes": {"editor": null}, "left": {"editor": null}, "onQuit": {"editor": null}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const PETS = { dragon: { bg: '#FFC83D', kind: 'dragon' }, fox: { bg: '#8AD2F2', kind: 'fox' }, cat: { bg: '#FFA9BC', kind: 'cat' }, bunny: { bg: '#FF8A6B', kind: 'bunny' } };
+  const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
+  const pet = this.props.pet ?? 'dragon', petName = this.props.petName ?? 'Ember', min = this.props.minutes ?? 25;
+  const left = Math.max(0, Math.ceil(this.props.left ?? 582)), p = 1 - left / (min * 60), len = 2 * Math.PI * 142;
+  const line = p < 0.34 ? `Phone down. ${petName} is waiting for dinner.` : p < 0.75 ? `The bowl is filling up. ${petName} can smell it.` : `Almost ready. Don't leave ${petName} now.`;
+  return {
+    pet, bg: PETS[pet].bg, stage: this.props.stage ?? 2, food: foodFor(min)[1], count: Math.min(9, Math.floor(p * 9.001)),
+    clock: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), dash: `${len * p} ${len}`, line, quit: this.props.onQuit ?? (() => {}),
+  };
+}
+}
+</script>
+</body>
+</html>

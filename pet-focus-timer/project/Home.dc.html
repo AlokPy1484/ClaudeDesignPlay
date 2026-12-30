@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Set the timer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{ bg }}; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; ">
+<div style="position: absolute; left: 24px; right: 24px; top: 56px; display: flex; justify-content: space-between; align-items: center">
+<div><h1 style="margin: 0; font-size: 30px; line-height: 1.050; font-weight: 800">{{ petName }}</h1><div style="font-size: 16px; font-weight: 600">{{ stageLine }}</div></div>
+<div aria-label="6 day streak" style="height: 44px; padding: 0 16px; border-radius: 22px; background: #fff; display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M9 0 C10 5 17 7 17 13 C17 17 13 20 9 20 C5 20 1 17 1 13 C1 10 3 9 4 6 C6 8 9 6 9 0 Z" fill="#E03E22"></path></svg>6 days</div>
+</div>
+<div style="position: absolute; left: 35px; top: 126px; width: 320px; height: 320px">
+<svg ref="{{ dial }}" viewBox="0 0 320 320" width="320" height="320" onPointerDown="{{ grab }}" onPointerMove="{{ drag }}" onPointerUp="{{ drop }}" role="img" aria-label="Timer dial" style="display: block; touch-action: none; cursor: grab">
+<circle cx="160" cy="160" r="122" fill="#fff" opacity=".45"></circle>
+<circle cx="160" cy="160" r="142" fill="none" stroke="#261A3B" stroke-opacity=".14" stroke-width="16"></circle>
+<circle cx="160" cy="160" r="142" fill="none" stroke="#261A3B" stroke-width="16" stroke-linecap="round" stroke-dasharray="{{ dash }}" transform="rotate(-90 160 160)"></circle>
+<circle cx="{{ kx }}" cy="{{ ky }}" r="17" fill="#fff" stroke="#261A3B" stroke-width="6"></circle>
+</svg>
+<div style="position: absolute; left: 20px; top: -14px; pointer-events: none"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="calm" width="280px" hint-size="280px,290px"></dc-import></div>
+</div>
+<div style="position: absolute; left: 24px; right: 24px; top: 456px; display: flex; align-items: center; justify-content: space-between">
+<button type="button" aria-label="5 minutes less" onClick="{{ less }}" style="width: 52px; height: 52px; border: 0; border-radius: 26px; background: #fff; color: #261A3B; font: 700 28px Gabarito, sans-serif; cursor: pointer">−</button>
+<div style="font-size: 78px; line-height: 1; font-weight: 800; letter-spacing: -.02em">{{ clock }}</div>
+<button type="button" aria-label="5 minutes more" onClick="{{ more }}" style="width: 52px; height: 52px; border: 0; border-radius: 26px; background: #fff; color: #261A3B; font: 700 28px Gabarito, sans-serif; cursor: pointer">+</button>
+</div>
+<div style="position: absolute; left: 0; right: 0; top: 544px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 18px; font-weight: 600"><dc-import name="Food" kind="{{ food }}" size="36px" hint-size="36px,36px"></dc-import><span>Cooks {{ foodName }} for {{ petName }}</span></div>
+<div style="position: absolute; left: 24px; right: 24px; top: 600px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{ tags }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="height: 48px; border: 2px solid #261A3B; border-radius: 24px; background: {{ t.fill }}; color: {{ t.ink }}; font: 700 17px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer">{{ t.name }}</button></sc-for>
+</div>
+<button type="button" onClick="{{ start }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; position: absolute; left: 24px; right: 24px; top: 668px; width: 342px; background: #261A3B; color: #fff">Start focusing</button>
+<div style="position: absolute; left: 0; bottom: 0"><dc-import name="Nav" active="focus" on-tab="{{ onTab }}" hint-size="390px,88px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "minutes": {"editor": "range", "min": 10, "max": 120, "step": 5, "default": 25}, "total": {"editor": null}, "petName": {"editor": null}, "onStart": {"editor": null}, "onTab": {"editor": null}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+state = { min: Number(this.props.minutes ?? 25), tag: 'Maths' };
+dial = (el) => { this.el = el; };
+setMin(m) { this.setState({ min: Math.max(10, Math.min(120, Math.round(m / 5) * 5)) }); }
+turn(e) {
+  const r = this.el.getBoundingClientRect();
+  let a = Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY) / (2 * Math.PI);
+  if (a < 0) a += 1;
+  const m = a * 120;
+  if (Math.abs(m - this.state.min) < 70) this.setMin(m);
+}
+renderVals() {
+  const PETS = { dragon: { bg: '#FFC83D', kind: 'dragon' }, fox: { bg: '#8AD2F2', kind: 'fox' }, cat: { bg: '#FFA9BC', kind: 'cat' }, bunny: { bg: '#FF8A6B', kind: 'bunny' } };
+  const STAGES = [['Baby', 0], ['Little', 300], ['Kid', 900], ['Big', 2400], ['Grown', 6000]];
+  const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
+  const pet = this.props.pet ?? 'dragon', total = this.props.total ?? 880, m = this.state.min;
+  let s = 0; STAGES.forEach((x, i) => { if (total >= x[1]) s = i; });
+  const len = 2 * Math.PI * 142, a = (m / 120) * 2 * Math.PI, f = foodFor(m);
+  return {
+    pet, petName: this.props.petName ?? 'Ember', bg: PETS[pet].bg, stage: s + 1, stageLine: STAGES[s][0] + ' ' + pet,
+    clock: m + ':00', dash: `${(len * m) / 120} ${len}`, kx: 160 + 142 * Math.sin(a), ky: 160 - 142 * Math.cos(a),
+    food: f[1], foodName: f[2], dial: this.dial,
+    grab: (e) => { this.on = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} this.turn(e); },
+    drag: (e) => { if (this.on) this.turn(e); }, drop: () => { this.on = false; },
+    less: () => this.setMin(m - 5), more: () => this.setMin(m + 5),
+    tags: ['Maths', 'Physics', 'Essay'].map((name) => ({ name, on: name === this.state.tag, fill: name === this.state.tag ? '#261A3B' : 'transparent', ink: name === this.state.tag ? '#fff' : '#261A3B', pick: () => this.setState({ tag: name }) })),
+    start: () => (this.props.onStart ?? (() => {}))(m, this.state.tag), onTab: this.props.onTab ?? (() => {}),
+  };
+}
+}
+</script>
+</body>
+</html>
