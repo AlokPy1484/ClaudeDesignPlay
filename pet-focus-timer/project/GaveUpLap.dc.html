@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gave up, laptop</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100vh; box-sizing: border-box; position: relative; overflow: hidden; background: #C9C2D6; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; display: flex; flex-wrap: wrap;">
+<div style="flex: 1 1 560px; min-height: 700px; position: relative; overflow: hidden">
+<div style="position: absolute; left: -20%; width: 140%; height: 56%; bottom: -14%; border-radius: 50%; background: rgba(255,255,255,.38)"></div>
+<h1 style="margin: 0; position: absolute; left: 56px; right: 24px; top: 60px; max-width: 620px; font-size: 72px; line-height: 1; font-weight: 800; letter-spacing: -.02em; text-wrap: balance">Dinner got spilled</h1>
+<div style="position: absolute; left: 50%; margin-left: -461px; bottom: 130px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="sad" set="spill" bowl="{{ food }}" width="720px" hint-size="720px,746px"></dc-import></div>
+</div>
+<div style="flex: 0 1 500px; min-width: 320px; box-sizing: border-box; padding: 56px; background: #fff; display: flex; flex-direction: column; justify-content: center; gap: 26px">
+<div style="font-size: 24px; line-height: 1.350; font-weight: 600">{{ petName }} goes hungry this time, but keeps everything it has grown so far. Try a shorter meal?</div>
+<div style="margin-top: 12px; display: flex; flex-direction: column; gap: 6px"><button type="button" onClick="{{ retry }}" style="border: 0; border-radius: 32px; height: 64px; flex: none; font: 700 22px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: #261A3B; color: #fff">Cook berries in 10 minutes</button><button type="button" onClick="{{ home }}" style="border: 0; border-radius: 22px; height: 44px; flex: none; font: 700 22px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: none; color: #261A3B; font-size: 17px">Not now</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "petName": {"editor": null}, "stage": {"editor": null}, "minutes": {"editor": null}, "onRetry": {"editor": null}, "onHome": {"editor": null}, "$preview": {"width": 1440, "height": 900}}'>
+class Component extends DCLogic {
+renderVals() {
+  const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
+  return { pet: this.props.pet ?? 'dragon', petName: this.props.petName ?? 'Ember', stage: this.props.stage ?? 2, food: foodFor(this.props.minutes ?? 25)[1], retry: this.props.onRetry ?? (() => {}), home: this.props.onHome ?? (() => {}) };
+}
+}
+</script>
+</body>
+</html>

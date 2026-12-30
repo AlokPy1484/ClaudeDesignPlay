@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timer page, mobile</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{ bg }}; color: {{ ink }}; font-family: Gabarito, 'Trebuchet MS', sans-serif">
+<sc-if value="{{ run }}" hint-placeholder-val="{{ false }}"><svg width="495" height="844" viewBox="0 0 495 844" aria-hidden="true" style="position: absolute; left: 50%; top: 0; margin-left: -248px; pointer-events: none; overflow: visible"><path d="M206 86 L-59 844 H554 L289 86 Z" fill="#2C2358"></path><path d="M247.5 0 V51" stroke="#5A4E94" stroke-width="4"></path><g transform="translate(46.4 1.4) scale(1.031)"><path d="M150 82 C152 58 170 46 195 46 C220 46 238 58 240 82 Z" fill="{{ petBg }}"></path><ellipse cx="195" cy="83" rx="22" ry="8" fill="#FFF6D6"></ellipse></g></svg></sc-if>
+<div style="position: absolute; left: 24px; right: 24px; top: 56px; display: flex; justify-content: space-between; align-items: center; visibility: {{ setVis }}"><div style="visibility: {{ setVis }}"><h1 style="margin: 0; font-size: 30px; line-height: 1.050; font-weight: 800">{{ petName }}</h1><div style="font-size: 16px; font-weight: 600">{{ stageLine }}</div></div><div aria-label="6 day streak" style="height: 44px; padding: 0 16px; border-radius: 22px; background: #fff; color: #261A3B; display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; white-space: nowrap"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M9 0 C10 5 17 7 17 13 C17 17 13 20 9 20 C5 20 1 17 1 13 C1 10 3 9 4 6 C6 8 9 6 9 0 Z" fill="#E03E22"></path></svg>6 days</div></div>
+<div style="position: absolute; left: 30px; top: 122px"><div style="position: relative; width: 330px; height: 330px; flex: none">
+<svg ref="{{ dial }}" viewBox="0 0 320 320" width="330" height="330" onPointerDown="{{ grab }}" onPointerMove="{{ drag }}" onPointerUp="{{ drop }}" onPointerCancel="{{ drop }}" role="img" aria-label="{{ dialLabel }}" style="display: block; touch-action: none; cursor: {{ cursor }}">
+<circle cx="160" cy="160" r="124" fill="{{ disc }}"></circle>
+<path d="M39 188 A124 124 0 0 0 281 188 A190 60 0 0 0 39 188 Z" fill="{{ floor }}"></path>
+<circle cx="160" cy="160" r="142" fill="none" stroke="{{ track }}" stroke-width="16"></circle>
+<circle cx="160" cy="160" r="142" fill="none" stroke="{{ ring }}" stroke-width="16" stroke-linecap="round" stroke-dasharray="{{ dash }}" transform="rotate(-90 160 160)"></circle>
+<circle display="{{ knob }}" cx="{{ kx }}" cy="{{ ky }}" r="17" fill="#fff" stroke="#261A3B" stroke-width="6"></circle>
+</svg>
+<div style="position: absolute; left: 14px; top: -33px; pointer-events: none"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" animate="{{ true }}" set="{{ set }}" bowl="{{ food }}" count="{{ count }}" width="301px" hint-size="301px,312px"></dc-import></div>
+</div></div>
+<div style="position: absolute; left: 24px; width: 342px; top: 464px; display: flex; align-items: center; justify-content: space-between"><button type="button" aria-label="5 minutes less" onClick="{{ less }}" style="width: 52px; height: 52px; flex: none; border: 0; border-radius: 26px; background: #fff; color: #261A3B; font: 700 28px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; visibility: {{ setVis }}">−</button><div style="font-size: 78px; line-height: 1; font-weight: 800; letter-spacing: -.02em; white-space: nowrap">{{ clock }}</div><button type="button" aria-label="5 minutes more" onClick="{{ more }}" style="width: 52px; height: 52px; flex: none; border: 0; border-radius: 26px; background: #fff; color: #261A3B; font: 700 28px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; visibility: {{ setVis }}">+</button></div>
+<div style="position: absolute; left: 24px; width: 342px; top: 556px; display: flex; flex-direction: column; align-items: center; gap: 14px"><sc-if value="{{ run }}" hint-placeholder-val="{{ false }}"><div style="font-size: 20px; line-height: 1.300; font-weight: 600; text-align: center; text-wrap: balance; max-width: 300px; min-height: 52px">{{ line }}</div><button type="button" onClick="{{ quit }}" style="border: 0; border-radius: 26px; height: 52px; flex: none; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; margin-top: 28px; width: 168px; background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #8A7CC8; font-size: 18px">Give up</button></sc-if>
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 18px; font-weight: 600"><dc-import name="Food" kind="{{ food }}" size="40px" hint-size="40px,40px"></dc-import><span>Cooks {{ foodName }} for {{ petName }}</span></div>
+<div style="width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{ tags }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="height: 48px; border: 2px solid #261A3B; border-radius: 24px; background: {{ t.fill }}; color: {{ t.ink }}; font: 700 17px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer">{{ t.name }}</button></sc-for>
+</div>
+<button type="button" onClick="{{ start }}" style="border: 0; border-radius: 30px; height: 60px; flex: none; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; width: 100%; background: #261A3B; color: #fff">Start focusing</button></sc-if></div>
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"><div style="position: absolute; left: 0; right: 0; bottom: 0"><dc-import name="Nav" active="focus" on-tab="{{ onTab }}" hint-size="100%,88px"></dc-import></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "minutes": {"editor": "range", "min": 10, "max": 120, "step": 5, "default": 25}, "speed": {"editor": "enum", "options": ["1", "20", "100"], "default": "100"}, "total": {"editor": null}, "petName": {"editor": null}, "mode": {"editor": null}, "left": {"editor": null}, "hold": {"editor": null}, "tag": {"editor": null}, "onDone": {"editor": null}, "onQuit": {"editor": null}, "onTab": {"editor": null}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+state = { min: Number(this.props.minutes ?? 25), tag: this.props.tag ?? 'Maths', run: this.props.mode === 'run', left: this.props.left ?? Number(this.props.minutes ?? 25) * 60 };
+dial = (el) => { this.el = el; };
+componentDidMount() { if (this.state.run && !this.props.hold) this.begin(); }
+componentWillUnmount() { clearInterval(this.clock); }
+setMin(m) { this.setState({ min: Math.max(10, Math.min(120, Math.round(m / 5) * 5)) }); }
+begin() {
+  clearInterval(this.clock);
+  const { min, tag } = this.state, t0 = Date.now(), speed = Number(this.props.speed ?? 100);
+  this.setState({ run: true, left: min * 60 });
+  this.clock = setInterval(() => {
+    const left = min * 60 - ((Date.now() - t0) / 1000) * speed;
+    if (left > 0) { this.setState({ left }); return; }
+    clearInterval(this.clock);
+    if (this.props.onDone) this.props.onDone(min, tag); else this.setState({ run: false });
+  }, 100);
+}
+turn(e) {
+  const r = this.el.getBoundingClientRect();
+  let a = Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY) / (2 * Math.PI);
+  if (a < 0) a += 1;
+  if (Math.abs(a * 120 - this.state.min) < 70) this.setMin(a * 120);
+}
+renderVals() {
+  const PETS = { dragon: { bg: '#FFC83D' }, fox: { bg: '#8AD2F2' }, cat: { bg: '#FFA9BC' }, bunny: { bg: '#FF8A6B' } };
+  const STAGES = [['Baby', 0], ['Little', 300], ['Kid', 900], ['Big', 2400], ['Grown', 6000]];
+  const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
+  const pet = this.props.pet ?? 'dragon', petName = this.props.petName ?? 'Ember', total = this.props.total ?? 880, { min, run, tag } = this.state;
+  const left = Math.max(0, Math.ceil(this.state.left)), done = run ? 1 - left / (min * 60) : 0, part = run ? done : min / 120;
+  let s = 0; STAGES.forEach((x, i) => { if (total >= x[1]) s = i; });
+  const len = 2 * Math.PI * 142, a = part * 2 * Math.PI, f = foodFor(min), petBg = PETS[pet].bg;
+  return {
+    pet, petName, petBg, run, ready: !run, set: run ? 'bowl' : '', stage: s + 1, stageLine: STAGES[s][0] + ' ' + pet,
+    bg: run ? '#1D1640' : petBg, ink: run ? '#FFFFFF' : '#261A3B', setVis: run ? 'hidden' : 'visible',
+    disc: run ? '#3A2F70' : 'rgba(255,255,255,.42)', floor: run ? '#483B86' : 'rgba(255,255,255,.34)', track: run ? '#46397F' : 'rgba(38,26,59,.14)', ring: run ? petBg : '#261A3B', knob: run ? 'none' : 'inline', cursor: run ? 'default' : 'grab',
+    clock: run ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : min + ':00', dialLabel: run ? 'Time left' : 'Timer dial, drag to set the time',
+    dash: `${len * part} ${len}`, kx: 160 + 142 * Math.sin(a), ky: 160 - 142 * Math.cos(a),
+    food: f[1], foodName: f[2], count: Math.min(9, Math.floor(done * 9.001)),
+    line: done < 0.34 ? `Phone down. ${petName} is waiting for dinner.` : done < 0.75 ? `The bowl is filling up. ${petName} can smell it.` : `Almost ready. Don't leave ${petName} now.`,
+    dial: this.dial, grab: (e) => { if (run) return; this.on = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} this.turn(e); },
+    drag: (e) => { if (this.on) this.turn(e); }, drop: () => { this.on = false; },
+    less: () => this.setMin(min - 5), more: () => this.setMin(min + 5), start: () => this.begin(),
+    quit: () => { clearInterval(this.clock); if (this.props.onQuit) this.props.onQuit(min, tag); else this.setState({ run: false }); },
+    tags: ['Maths', 'Physics', 'Essay'].map((name) => ({ name, on: name === tag, fill: name === tag ? '#261A3B' : 'transparent', ink: name === tag ? '#fff' : '#261A3B', pick: () => this.setState({ tag: name }) })),
+    onTab: this.props.onTab ?? (() => {}),
+  };
+}
+}
+</script>
+</body>
+</html>

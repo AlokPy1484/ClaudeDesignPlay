@@ -1,0 +1,11 @@
+{
+  "name": "pet-focus-timer",
+  "private": true,
+  "scripts": {
+    "build": "mkdir -p ../project && sh build.sh ../project/pet3d.js && python3 gen.py ../project"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

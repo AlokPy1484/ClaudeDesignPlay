@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Growth, iPad</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 834px; height: 1194px; box-sizing: border-box; position: relative; overflow: hidden; background: {{ bg }}; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; ">
+<h1 style="margin: 0; position: absolute; left: 56px; top: 60px; font-size: 60px; line-height: 1; font-weight: 800; letter-spacing: -.02em">{{ headline }}</h1>
+<div style="position: absolute; left: 56px; top: 128px; font-size: 22px; font-weight: 600">{{ sub }}</div>
+<sc-for list="{{ marks }}" as="m" hint-placeholder-count="5"><div style="position: absolute; left: 56px; right: 0; top: {{ m.top }}; height: 28px; display: flex; align-items: flex-end; gap: 6px; padding-left: 12px; box-sizing: border-box; border-bottom: 3px solid {{ m.c }}; font-size: 20px; line-height: 24px; font-weight: 700"><span style="width: 72px">{{ m.name }}</span><span style="font-weight: 600">{{ m.hours }}</span></div></sc-for>
+<div style="position: absolute; left: 56px; top: 170px; width: 3px; height: 680px; background: #261A3B"></div>
+<div style="position: absolute; left: 0; right: 0; top: 850px; bottom: 0; background: #fff"></div>
+<div style="position: absolute; left: 170px; top: 151px; opacity: .34"><dc-import name="Pet" pet="{{ pet }}" stage="{{ ghost }}" fit="{{ false }}" silhouette="#FFFFFF" width="720px" hint-size="720px,746px"></dc-import></div>
+<div style="position: absolute; left: 170px; top: 151px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" fit="{{ false }}" mood="happy" width="720px" hint-size="720px,746px"></dc-import></div>
+<div style="position: absolute; left: 56px; right: 56px; top: 922px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 20px; font-weight: 600; color: #5B4F70">Meals so far</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ meals }}" as="f" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 6px; font-size: 28px; font-weight: 700"><dc-import name="Food" kind="{{ f.kind }}" size="72px" hint-size="72px,72px"></dc-import>{{ f.n }}</div></sc-for></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0"><dc-import name="Nav" active="grow" on-tab="{{ onTab }}" hint-size="100%,88px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "petName": {"editor": null}, "total": {"editor": null}, "meals": {"editor": null}, "onTab": {"editor": null}, "$preview": {"width": 834, "height": 1194}}'>
+class Component extends DCLogic {
+renderVals() {
+  const PETS = { dragon: { bg: '#FFC83D' }, fox: { bg: '#8AD2F2' }, cat: { bg: '#FFA9BC' }, bunny: { bg: '#FF8A6B' } };
+  const STAGES = [['Baby', 0], ['Little', 300], ['Kid', 900], ['Big', 2400], ['Grown', 6000]];
+  const hm = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? h + 'h ' + r + 'm' : h + 'h') : r + 'm'; };
+  const pet = this.props.pet ?? 'dragon', petName = this.props.petName ?? 'Ember', total = this.props.total ?? 880;
+  let s = 0; STAGES.forEach((x, i) => { if (total >= x[1]) s = i; });
+  const tall = [99, 144, 196, 245, 302], nx = STAGES[s + 1], meals = this.props.meals ?? { berries: 7, rice: 18, fish: 5, cake: 1 };
+  return {
+    pet, bg: PETS[pet].bg, stage: s + 1, ghost: Math.min(5, s + 2), headline: `${STAGES[s][0]} ${petName}`,
+    sub: nx ? `${hm(nx[1] - total)} of focus until ${nx[0]}` : 'Fully grown',
+    marks: STAGES.map((x, i) => ({ name: x[0], hours: x[1] ? x[1] / 60 + 'h' : 'Start', top: 850 - tall[i] * 1.8 - 28 + 'px', c: i <= s ? '#261A3B' : 'rgba(38,26,59,.4)' })),
+    row: ['23%', '34%', '47%', '63%', '80.5%'].map((x, i) => ({ x, stage: i + 1, mood: i === s ? 'happy' : 'calm', flat: i > s ? '#FFFFFF' : '', o: i > s ? 0.5 : 1 })),
+    meals: ['berries', 'rice', 'fish', 'cake'].map((kind) => ({ kind, n: meals[kind] })), onTab: this.props.onTab ?? (() => {}),
+  };
+}
+}
+</script>
+</body>
+</html>

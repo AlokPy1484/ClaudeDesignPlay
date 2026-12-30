@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Playable prototype</title>
+<title>Playable prototype, mobile</title>
 <script src="./support.js"></script>
+<script src="./pet3d.js"></script>
 </head>
 <body>
 <x-dc>
@@ -15,8 +16,8 @@ body{margin:0}
 </helmet>
 <div style="width: 390px; height: 844px; overflow: hidden; background: #fff">
 <sc-if value="{{ isChoose }}" hint-placeholder-val="{{ true }}"><dc-import name="Choose" on-adopt="{{ adopt }}" hint-size="390px,844px"></dc-import></sc-if>
-<sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}"><dc-import name="Home" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" on-start="{{ start }}" on-tab="{{ tab }}" hint-size="390px,844px"></dc-import></sc-if>
-<sc-if value="{{ isFocus }}" hint-placeholder-val="{{ false }}"><dc-import name="Focus" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" left="{{ left }}" on-quit="{{ quit }}" hint-size="390px,844px"></dc-import></sc-if>
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}"><dc-import name="Timer" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" speed="{{ speed }}" on-done="{{ done }}" on-quit="{{ quit }}" on-tab="{{ tab }}" hint-size="390px,844px"></dc-import></sc-if>
+<sc-if value="{{ isRetry }}" hint-placeholder-val="{{ false }}"><dc-import name="Timer" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" tag="{{ tag }}" speed="{{ speed }}" mode="run" on-done="{{ done }}" on-quit="{{ quit }}" on-tab="{{ tab }}" hint-size="390px,844px"></dc-import></sc-if>
 <sc-if value="{{ isFed }}" hint-placeholder-val="{{ false }}"><dc-import name="Fed" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" on-again="{{ home }}" on-grow="{{ goGrow }}" hint-size="390px,844px"></dc-import></sc-if>
 <sc-if value="{{ isGaveUp }}" hint-placeholder-val="{{ false }}"><dc-import name="GaveUp" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" on-retry="{{ retry }}" on-home="{{ home }}" hint-size="390px,844px"></dc-import></sc-if>
 <sc-if value="{{ isGrow }}" hint-placeholder-val="{{ false }}"><dc-import name="Growth" pet="{{ pet }}" pet-name="{{ petName }}" stage="{{ stage }}" minutes="{{ minutes }}" total="{{ total }}" meals="{{ meals }}" on-tab="{{ tab }}" hint-size="390px,844px"></dc-import></sc-if>
@@ -25,29 +26,19 @@ body{margin:0}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"speed": {"editor": "enum", "options": ["1", "20", "100"], "default": "100"}, "$preview": {"width": 390, "height": 844}}'>
 class Component extends DCLogic {
-state = { screen: 'choose', pet: 'dragon', petName: 'Ember', minutes: 25, left: 1500, total: 880, tag: 'Maths', extra: {}, meals: { berries: 7, rice: 18, fish: 5, cake: 1 } };
-componentWillUnmount() { clearInterval(this.clock); }
-begin(minutes, tag) {
-  clearInterval(this.clock);
-  const t0 = Date.now(), speed = Number(this.props.speed ?? 100);
-  this.setState({ screen: 'focus', minutes, tag, left: minutes * 60 });
-  this.clock = setInterval(() => {
-    const left = minutes * 60 - ((Date.now() - t0) / 1000) * speed;
-    if (left > 0) { this.setState({ left }); return; }
-    clearInterval(this.clock);
-    const kind = minutes >= 85 ? 'cake' : minutes >= 50 ? 'fish' : minutes >= 25 ? 'rice' : 'berries';
-    this.setState((s) => ({ screen: 'fed', left: 0, total: s.total + minutes, extra: { ...s.extra, [tag]: (s.extra[tag] ?? 0) + minutes }, meals: { ...s.meals, [kind]: s.meals[kind] + 1 } }));
-  }, 100);
-}
+state = { screen: 'choose', pet: 'dragon', petName: 'Ember', minutes: 25, total: 880, tag: 'Maths', extra: {}, meals: { berries: 7, rice: 18, fish: 5, cake: 1 } };
 renderVals() {
-  const s = this.state, go = (screen) => { clearInterval(this.clock); this.setState({ screen }); };
-  const is = (k) => s.screen === k;
+  const s = this.state, go = (screen, more) => this.setState({ screen, ...more }), is = (k) => s.screen === k;
   return {
-    ...s, stage: [0, 300, 900, 2400, 6000].filter((m) => s.total >= m).length,
-    isChoose: is('choose'), isHome: is('home'), isFocus: is('focus'), isFed: is('fed'), isGaveUp: is('gaveup'), isGrow: is('grow'), isStats: is('stats'),
-    adopt: (pet, petName) => this.setState({ pet, petName, screen: 'home' }),
-    start: (m, tag) => this.begin(m, tag), retry: () => this.begin(10, s.tag),
-    quit: () => go('gaveup'), home: () => go('home'), goGrow: () => go('grow'), tab: (k) => go(k === 'focus' ? 'home' : k),
+    ...s, speed: this.props.speed ?? '100', stage: [0, 300, 900, 2400, 6000].filter((m) => s.total >= m).length,
+    isChoose: is('choose'), isHome: is('home'), isRetry: is('retry'), isFed: is('fed'), isGaveUp: is('gaveup'), isGrow: is('grow'), isStats: is('stats'),
+    adopt: (pet, petName) => go('home', { pet, petName }),
+    done: (minutes, tag) => {
+      const kind = minutes >= 85 ? 'cake' : minutes >= 50 ? 'fish' : minutes >= 25 ? 'rice' : 'berries';
+      this.setState((p) => ({ screen: 'fed', minutes, tag, total: p.total + minutes, extra: { ...p.extra, [tag]: (p.extra[tag] ?? 0) + minutes }, meals: { ...p.meals, [kind]: p.meals[kind] + 1 } }));
+    },
+    quit: (minutes, tag) => go('gaveup', { minutes, tag }), retry: () => go('retry', { minutes: 10 }), home: () => go('home', { minutes: 25 }), goGrow: () => go('grow'),
+    tab: (k) => (k === 'focus' ? go('home', { minutes: 25 }) : go(k)),
   };
 }
 }

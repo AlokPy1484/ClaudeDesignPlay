@@ -7,12 +7,24 @@
  "title": "Pet focus timer app",
  "launch": {
   "view": "canvas",
-  "page": "screens"
+  "page": "timer"
  },
  "pages": [
   {
+   "id": "timer",
+   "name": "Timer page"
+  },
+  {
    "id": "screens",
-   "name": "Screens"
+   "name": "Mobile"
+  },
+  {
+   "id": "pad",
+   "name": "iPad"
+  },
+  {
+   "id": "laptop",
+   "name": "Laptop"
   },
   {
    "id": "parts",
@@ -20,137 +32,306 @@
   }
  ],
  "boards": {
+  "Timer.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "timer",
+   "title": "Timer, mobile",
+   "is_interactive": true,
+   "radius": 40
+  },
+  "TimerRun.dc.html": {
+   "x": 0,
+   "y": 1314,
+   "w": 390,
+   "h": 844,
+   "page": "timer",
+   "title": "Timer running, mobile",
+   "radius": 40
+  },
+  "TimerPad.dc.html": {
+   "x": 510,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "timer",
+   "title": "Timer, iPad",
+   "is_interactive": true,
+   "radius": 40
+  },
+  "TimerRunPad.dc.html": {
+   "x": 510,
+   "y": 1314,
+   "w": 834,
+   "h": 1194,
+   "page": "timer",
+   "title": "Timer running, iPad",
+   "radius": 40
+  },
+  "TimerLap.dc.html": {
+   "x": 1464,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "timer",
+   "title": "Timer, laptop",
+   "is_interactive": true
+  },
+  "TimerRunLap.dc.html": {
+   "x": 1464,
+   "y": 1314,
+   "w": 1440,
+   "h": 900,
+   "page": "timer",
+   "title": "Timer running, laptop"
+  },
   "Main.dc.html": {
    "x": 0,
    "y": 0,
    "w": 390,
    "h": 844,
-   "is_interactive": true,
    "page": "screens",
-   "radius": 40,
-   "title": "Try it: playable prototype"
+   "title": "Try it: playable prototype",
+   "is_interactive": true,
+   "radius": 40
   },
   "Choose.dc.html": {
-   "x": 550,
+   "x": 490,
    "y": 0,
    "w": 390,
    "h": 844,
    "page": "screens",
-   "radius": 40,
+   "title": "Choose your pet",
    "is_interactive": true,
-   "title": "1 Choose your pet"
-  },
-  "Home.dc.html": {
-   "x": 1020,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "page": "screens",
-   "radius": 40,
-   "is_interactive": true,
-   "title": "2 Set the timer"
-  },
-  "Focus.dc.html": {
-   "x": 1490,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "page": "screens",
-   "radius": 40,
-   "title": "3 Focus cooks the meal"
+   "radius": 40
   },
   "Fed.dc.html": {
+   "x": 980,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "title": "Pet is fed and grows",
+   "radius": 40
+  },
+  "GaveUp.dc.html": {
+   "x": 1470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "screens",
+   "title": "If you give up",
+   "radius": 40
+  },
+  "Growth.dc.html": {
    "x": 1960,
    "y": 0,
    "w": 390,
    "h": 844,
    "page": "screens",
-   "radius": 40,
-   "title": "4 Pet is fed and grows"
-  },
-  "GaveUp.dc.html": {
-   "x": 2430,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "page": "screens",
-   "radius": 40,
-   "title": "5 If you give up"
-  },
-  "Growth.dc.html": {
-   "x": 2900,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "page": "screens",
-   "radius": 40,
-   "title": "6 Growth"
+   "title": "Growth",
+   "radius": 40
   },
   "Stats.dc.html": {
-   "x": 3370,
+   "x": 2450,
    "y": 0,
    "w": 390,
    "h": 844,
    "page": "screens",
-   "radius": 40,
+   "title": "Stats",
    "is_interactive": true,
-   "title": "7 Stats"
+   "radius": 40
+  },
+  "MainPad.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "pad",
+   "title": "Try it: playable prototype",
+   "is_interactive": true,
+   "radius": 40
+  },
+  "ChoosePad.dc.html": {
+   "x": 934,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "pad",
+   "title": "Choose your pet",
+   "is_interactive": true,
+   "radius": 40
+  },
+  "FedPad.dc.html": {
+   "x": 1868,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "pad",
+   "title": "Pet is fed and grows",
+   "radius": 40
+  },
+  "GaveUpPad.dc.html": {
+   "x": 2802,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "pad",
+   "title": "If you give up",
+   "radius": 40
+  },
+  "GrowthPad.dc.html": {
+   "x": 3736,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "pad",
+   "title": "Growth",
+   "radius": 40
+  },
+  "StatsPad.dc.html": {
+   "x": 4670,
+   "y": 0,
+   "w": 834,
+   "h": 1194,
+   "page": "pad",
+   "title": "Stats",
+   "is_interactive": true,
+   "radius": 40
+  },
+  "MainLap.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "laptop",
+   "title": "Try it: playable prototype",
+   "is_interactive": true
+  },
+  "ChooseLap.dc.html": {
+   "x": 1540,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "laptop",
+   "title": "Choose your pet",
+   "is_interactive": true
+  },
+  "FedLap.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "laptop",
+   "title": "Pet is fed and grows"
+  },
+  "GaveUpLap.dc.html": {
+   "x": 1540,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "laptop",
+   "title": "If you give up"
+  },
+  "GrowthLap.dc.html": {
+   "x": 0,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "laptop",
+   "title": "Growth"
+  },
+  "StatsLap.dc.html": {
+   "x": 1540,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "laptop",
+   "title": "Stats",
+   "is_interactive": true
   },
   "Lineup.dc.html": {
-   "x": 550,
-   "y": 964,
+   "x": 0,
+   "y": 0,
    "w": 1240,
    "h": 1230,
-   "page": "screens",
+   "page": "parts",
    "title": "Every pet, every stage"
   },
   "Pet.dc.html": {
-   "x": 0,
+   "x": 1360,
    "y": 0,
    "w": 280,
    "h": 290,
    "page": "parts",
-   "title": "Pet"
+   "title": "3D pet"
+  },
+  "PetFlat.dc.html": {
+   "x": 1760,
+   "y": 0,
+   "w": 280,
+   "h": 290,
+   "page": "parts",
+   "title": "Flat pet (backup)"
   },
   "Food.dc.html": {
-   "x": 400,
-   "y": 0,
+   "x": 1360,
+   "y": 410,
    "w": 96,
    "h": 96,
    "page": "parts",
    "title": "Food"
   },
-  "Bowl.dc.html": {
-   "x": 616,
-   "y": 0,
-   "w": 190,
-   "h": 130,
-   "page": "parts",
-   "title": "Bowl"
-  },
   "Nav.dc.html": {
-   "x": 926,
-   "y": 0,
+   "x": 1360,
+   "y": 626,
    "w": 390,
    "h": 88,
    "page": "parts",
    "title": "Tab bar"
+  },
+  "NavSide.dc.html": {
+   "x": 2160,
+   "y": 0,
+   "w": 104,
+   "h": 900,
+   "page": "parts",
+   "title": "Side bar"
   }
  },
  "order": [
+  "Timer.dc.html",
+  "TimerRun.dc.html",
+  "TimerPad.dc.html",
+  "TimerRunPad.dc.html",
+  "TimerLap.dc.html",
+  "TimerRunLap.dc.html",
   "Main.dc.html",
   "Choose.dc.html",
-  "Home.dc.html",
-  "Focus.dc.html",
   "Fed.dc.html",
   "GaveUp.dc.html",
   "Growth.dc.html",
   "Stats.dc.html",
+  "MainPad.dc.html",
+  "ChoosePad.dc.html",
+  "FedPad.dc.html",
+  "GaveUpPad.dc.html",
+  "GrowthPad.dc.html",
+  "StatsPad.dc.html",
+  "MainLap.dc.html",
+  "ChooseLap.dc.html",
+  "FedLap.dc.html",
+  "GaveUpLap.dc.html",
+  "GrowthLap.dc.html",
+  "StatsLap.dc.html",
   "Lineup.dc.html",
   "Pet.dc.html",
+  "PetFlat.dc.html",
   "Food.dc.html",
-  "Bowl.dc.html",
-  "Nav.dc.html"
+  "Nav.dc.html",
+  "NavSide.dc.html"
  ],
  "notes": {},
  "designSystems": []

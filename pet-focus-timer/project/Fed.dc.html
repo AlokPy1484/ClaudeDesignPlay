@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Pet is fed</title>
+<title>Pet is fed, mobile</title>
 <script src="./support.js"></script>
+<script src="./pet3d.js"></script>
 </head>
 <body>
 <x-dc>
@@ -14,24 +15,27 @@ body{margin:0}
 </style>
 </helmet>
 <div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: {{ bg }}; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; ">
-<svg width="390" height="560" viewBox="0 0 390 560" aria-hidden="true" style="position: absolute; left: 0; top: 0"><g fill="#fff" opacity=".34"><path d="M195 330 L-60 180 V60 Z"></path><path d="M195 330 L20 -40 H140 Z"></path><path d="M195 330 L250 -40 H370 Z"></path><path d="M195 330 L450 60 V180 Z"></path><path d="M195 330 L450 330 V460 Z"></path><path d="M195 330 L-60 330 V460 Z"></path></g></svg>
-<h1 style="margin: 0; position: absolute; left: 24px; right: 24px; top: 64px; text-align: center; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em; text-wrap: balance">{{ title }}</h1>
-<div style="position: absolute; left: 25px; top: 122px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="happy" width="340px" hint-size="340px,352px"></dc-import></div>
-<div style="position: absolute; left: 100px; top: 392px"><dc-import name="Bowl" count="{{ 2 }}" kind="{{ food }}" hint-size="190px,130px"></dc-import></div>
-<div style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 304px; padding: 26px 24px 24px; background: #fff; border-radius: 32px 32px 0 0; display: flex; flex-direction: column; justify-content: space-between">
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 598px; overflow: hidden">
+<div style="position: absolute; inset: 0; background: repeating-conic-gradient(from 4deg at 50% 62%, rgba(255,255,255,.32) 0deg 11deg, rgba(255,255,255,0) 11deg 24deg)"></div>
+<h1 style="margin: 0; position: absolute; left: 24px; right: 24px; top: 64px; max-width: 342px; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em; text-wrap: balance">{{ title }}</h1>
+<div style="position: absolute; left: 50%; margin-left: -195px; bottom: 78px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="happy" set="bowl" bowl="{{ food }}" count="{{ 3 }}" width="390px" hint-size="390px,404px"></dc-import></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 276px; padding: 24px 24px 28px; background: #fff; border-radius: 32px 32px 0 0; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 18px">
 <div style="display: flex; flex-direction: column; gap: 10px">
 <div style="font-size: 22px; line-height: 1.200; font-weight: 700">{{ ate }}</div>
 <div style="height: 16px; border-radius: 8px; background: #E6E0EF; overflow: hidden"><div style="height: 16px; width: {{ pct }}; border-radius: 8px; background: #261A3B"></div></div>
 <div style="font-size: 16px; font-weight: 600; color: #5B4F70">{{ next }}</div>
 </div>
-<div style="display: flex; flex-direction: column; gap: 6px"><button type="button" onClick="{{ again }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: #261A3B; color: #fff">Cook another meal</button><button type="button" onClick="{{ grow }}" style="border: 0; border-radius: 30px; height: 60px; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; height: 44px; background: none; color: #261A3B; font-size: 17px">See how {{ petName }} has grown</button></div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 6px"><button type="button" onClick="{{ again }}" style="border: 0; border-radius: 30px; height: 60px; flex: none; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: #261A3B; color: #fff">Cook another meal</button><button type="button" onClick="{{ grow }}" style="border: 0; border-radius: 22px; height: 44px; flex: none; font: 700 20px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: none; color: #261A3B; font-size: 17px">See how {{ petName }} has grown</button></div>
+</div>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "petName": {"editor": null}, "minutes": {"editor": null}, "total": {"editor": null}, "onAgain": {"editor": null}, "onGrow": {"editor": null}, "$preview": {"width": 390, "height": 844}}'>
 class Component extends DCLogic {
 renderVals() {
-  const PETS = { dragon: { bg: '#FFC83D', kind: 'dragon' }, fox: { bg: '#8AD2F2', kind: 'fox' }, cat: { bg: '#FFA9BC', kind: 'cat' }, bunny: { bg: '#FF8A6B', kind: 'bunny' } };
+  const PETS = { dragon: { bg: '#FFC83D' }, fox: { bg: '#8AD2F2' }, cat: { bg: '#FFA9BC' }, bunny: { bg: '#FF8A6B' } };
   const STAGES = [['Baby', 0], ['Little', 300], ['Kid', 900], ['Big', 2400], ['Grown', 6000]];
   const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
   const hm = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? h + 'h ' + r + 'm' : h + 'h') : r + 'm'; };

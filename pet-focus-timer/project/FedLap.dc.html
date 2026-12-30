@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pet is fed, laptop</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100vh; box-sizing: border-box; position: relative; overflow: hidden; background: {{ bg }}; color: #261A3B; font-family: Gabarito, 'Trebuchet MS', sans-serif; display: flex; flex-wrap: wrap;">
+<div style="flex: 1 1 560px; min-height: 700px; position: relative; overflow: hidden">
+<div style="position: absolute; inset: 0; background: repeating-conic-gradient(from 4deg at 50% 62%, rgba(255,255,255,.32) 0deg 11deg, rgba(255,255,255,0) 11deg 24deg)"></div>
+<h1 style="margin: 0; position: absolute; left: 56px; right: 24px; top: 60px; max-width: 620px; font-size: 72px; line-height: 1; font-weight: 800; letter-spacing: -.02em; text-wrap: balance">{{ title }}</h1>
+<div style="position: absolute; left: 50%; margin-left: -400px; bottom: 110px"><dc-import name="Pet" pet="{{ pet }}" stage="{{ stage }}" mood="happy" set="bowl" bowl="{{ food }}" count="{{ 3 }}" width="800px" hint-size="800px,829px"></dc-import></div>
+</div>
+<div style="flex: 0 1 500px; min-width: 320px; box-sizing: border-box; padding: 56px; background: #fff; display: flex; flex-direction: column; justify-content: center; gap: 26px">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 28px; line-height: 1.200; font-weight: 700">{{ ate }}</div>
+<div style="height: 16px; border-radius: 8px; background: #E6E0EF; overflow: hidden"><div style="height: 16px; width: {{ pct }}; border-radius: 8px; background: #261A3B"></div></div>
+<div style="font-size: 19px; font-weight: 600; color: #5B4F70">{{ next }}</div>
+</div>
+<div style="margin-top: 12px; display: flex; flex-direction: column; gap: 6px"><button type="button" onClick="{{ again }}" style="border: 0; border-radius: 32px; height: 64px; flex: none; font: 700 22px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: #261A3B; color: #fff">Cook another meal</button><button type="button" onClick="{{ grow }}" style="border: 0; border-radius: 22px; height: 44px; flex: none; font: 700 22px Gabarito, 'Trebuchet MS', sans-serif; cursor: pointer; background: none; color: #261A3B; font-size: 17px">See how {{ petName }} has grown</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "petName": {"editor": null}, "minutes": {"editor": null}, "total": {"editor": null}, "onAgain": {"editor": null}, "onGrow": {"editor": null}, "$preview": {"width": 1440, "height": 900}}'>
+class Component extends DCLogic {
+renderVals() {
+  const PETS = { dragon: { bg: '#FFC83D' }, fox: { bg: '#8AD2F2' }, cat: { bg: '#FFA9BC' }, bunny: { bg: '#FF8A6B' } };
+  const STAGES = [['Baby', 0], ['Little', 300], ['Kid', 900], ['Big', 2400], ['Grown', 6000]];
+  const FOODS = [[85, 'cake', 'a slice of cake'], [50, 'fish', 'grilled fish'], [25, 'rice', 'rice balls'], [0, 'berries', 'a bowl of berries']]; const foodFor = (m) => FOODS.find((f) => m >= f[0]);
+  const hm = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? h + 'h ' + r + 'm' : h + 'h') : r + 'm'; };
+  const pet = this.props.pet ?? 'dragon', petName = this.props.petName ?? 'Ember', min = this.props.minutes ?? 25, total = this.props.total ?? 905;
+  const at = (t) => { let s = 0; STAGES.forEach((x, i) => { if (t >= x[1]) s = i; }); return s; };
+  const s = at(total), grew = s > at(total - min), nx = STAGES[s + 1];
+  const f = foodFor(min);
+  return {
+    pet, petName, bg: PETS[pet].bg, stage: s + 1, food: f[1],
+    title: grew ? `${petName} grew up!` : `${petName} is full`,
+    ate: `${min} minutes cooked ${f[2]}`,
+    pct: (nx ? Math.max(4, ((total - STAGES[s][1]) / (nx[1] - STAGES[s][1])) * 100) : 100) + '%',
+    next: nx ? `${STAGES[s][0]} now. ${hm(nx[1] - total)} more until ${nx[0]}.` : 'Fully grown.',
+    again: this.props.onAgain ?? (() => {}), grow: this.props.onGrow ?? (() => {}),
+  };
+}
+}
+</script>
+</body>
+</html>

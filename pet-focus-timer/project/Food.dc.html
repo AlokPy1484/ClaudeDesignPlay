@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Food</title>
 <script src="./support.js"></script>
+<script src="./pet3d.js"></script>
 </head>
 <body>
 <x-dc>
@@ -13,22 +14,26 @@
 body{margin:0}
 </style>
 </helmet>
-<div style="width: {{ size }}; height: {{ size }}">
-<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true" style="display: block">
-<g display="{{ berries }}"><path d="M24 16 C22 8 28 4 34 5 C34 12 30 16 24 16 Z" fill="#2E9E62"></path><circle cx="16" cy="28" r="11" fill="#5061E0"></circle><circle cx="33" cy="26" r="10" fill="#3D4CC4"></circle><circle cx="25" cy="36" r="10" fill="#6C7BF0"></circle><circle cx="13" cy="24" r="3" fill="#C3CBFF"></circle><circle cx="22" cy="33" r="2.500" fill="#DDE1FF"></circle></g>
-<g display="{{ rice }}"><path d="M24 5 C30 5 44 30 44 37 C44 43 38 44 24 44 C10 44 4 43 4 37 C4 30 18 5 24 5 Z" fill="#fff" stroke="#CFC4E0" stroke-width="1.500"></path><path d="M29 8 C35 14 44 31 44 37 C44 43 38 44 27 44 C38 38 36 20 29 8 Z" fill="#E4DDF0"></path><path d="M16 29 H32 V44 H16 Z" fill="#2B2147"></path></g>
-<g display="{{ fish }}"><path d="M34 24 L46 13 V35 Z" fill="#C43F50"></path><path d="M3 25 C8 12 26 9 38 24 C26 40 8 38 3 25 Z" fill="#F26D6D"></path><path d="M5 29 C14 34 28 32 38 24 C28 39 10 38 5 29 Z" fill="#D44F58"></path><path d="M18 18 L22 30 M25 18 L29 29" stroke="#FFD0C8" stroke-width="2.500" stroke-linecap="round"></path><circle cx="11" cy="22" r="2.500" fill="#261A3B"></circle></g>
-<g display="{{ cake }}"><path d="M4 24 L38 10 C44 14 45 20 45 24 Z" fill="#FF9DB2"></path><path d="M4 24 H45 V41 H4 Z" fill="#FFE7A8"></path><path d="M4 31 H45 V35 H4 Z" fill="#FF7D98"></path><circle cx="33" cy="10" r="6" fill="#D92F4B"></circle><circle cx="31" cy="8" r="1.700" fill="#FFC4CE"></circle></g>
-</svg>
-</div>
+<canvas ref="{{ box }}" width="192" height="192" aria-hidden="true" style="display: block; width: {{ size }}; height: {{ size }}"></canvas>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"kind": {"editor": "enum", "options": ["berries", "rice", "fish", "cake"], "default": "rice"}, "size": {"editor": null}, "$preview": {"width": 96, "height": 96}}'>
 class Component extends DCLogic {
-renderVals() {
-  const k = this.props.kind ?? 'rice';
-  const on = (x) => (k === x ? 'inline' : 'none');
-  return { size: this.props.size ?? '96px', berries: on('berries'), rice: on('rice'), fish: on('fish'), cake: on('cake') };
+state = { failed: false };
+box = (el) => { this.el = el; };
+componentDidMount() { this.sync(); }
+componentDidUpdate() { this.sync(); }
+componentWillUnmount() { clearTimeout(this.wait); if (this.view) this.view.dispose(); }
+sync() {
+  if (!this.el || this.state.failed) return;
+  if (!window.Pet3D) { clearTimeout(this.wait); this.wait = setTimeout(() => this.sync(), 60); return; }
+  const o = this.options(), key = JSON.stringify(o);
+  if (key === this.key) return;
+  this.key = key;
+  o.onFail = () => this.setState({ failed: true });
+  if (this.view) this.view.set(o); else this.view = window.Pet3D.mount(this.el, o);
 }
+options() { return { food: this.props.kind ?? 'rice' }; }
+renderVals() { return { box: this.box, size: this.props.size ?? '96px' }; }
 }
 </script>
 </body>

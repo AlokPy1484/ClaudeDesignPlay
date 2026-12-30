@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Side bar</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 104px; min-height: 100vh; box-sizing: border-box; padding: 32px 12px; background: #fff; display: flex; flex-direction: column; justify-content: center; gap: 20px; font-family: Gabarito, 'Trebuchet MS', sans-serif">
+<button type="button" onClick="{{ focus }}" aria-current="{{ focusCur }}" style="width: 80px; height: 64px; border: 0; border-radius: 20px; background: none; color: {{ focusC }}; font: 700 14px Gabarito, 'Trebuchet MS', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="14" r="9"></circle><path d="M13 9 V14 L16 16 M10 2 H16"></path></svg>Focus</button>
+<button type="button" onClick="{{ grow }}" aria-current="{{ growCur }}" style="width: 80px; height: 64px; border: 0; border-radius: 20px; background: none; color: {{ growC }}; font: 700 14px Gabarito, 'Trebuchet MS', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 23 V3 M5 6 H11 M5 12 H9 M5 18 H11 M18 23 V8 M14 12 L18 7 L22 12"></path></svg>Growth</button>
+<button type="button" onClick="{{ stats }}" aria-current="{{ statsCur }}" style="width: 80px; height: 64px; border: 0; border-radius: 20px; background: none; color: {{ statsC }}; font: 700 14px Gabarito, 'Trebuchet MS', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22 V14 M13 22 V5 M21 22 V10"></path></svg>Stats</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active": {"editor": "enum", "options": ["focus", "grow", "stats"], "default": "focus"}, "onTab": {"editor": null}, "$preview": {"width": 104, "height": 900}}'>
+class Component extends DCLogic {
+renderVals() {
+  const a = this.props.active ?? 'focus', go = this.props.onTab ?? (() => {}), out = {};
+  for (const k of ['focus', 'grow', 'stats']) { out[k] = () => go(k); out[k + 'C'] = a === k ? '#261A3B' : '#6F6680'; out[k + 'Cur'] = a === k ? 'page' : 'false'; }
+  return out;
+}
+}
+</script>
+</body>
+</html>

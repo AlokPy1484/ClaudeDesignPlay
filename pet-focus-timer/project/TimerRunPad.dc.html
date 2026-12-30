@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timer running, iPad</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<dc-import name="TimerPad" pet="{{ pet }}" mode="run" left="{{ 582 }}" hold="{{ true }}" hint-size="834px,1194px"></dc-import>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "$preview": {"width": 834, "height": 1194}}'>
+class Component extends DCLogic {
+renderVals() { return { pet: this.props.pet ?? 'dragon' }; }
+}
+</script>
+</body>
+</html>

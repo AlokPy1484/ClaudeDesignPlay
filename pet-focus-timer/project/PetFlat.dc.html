@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flat pet, shown where 3D is unavailable</title>
+<script src="./support.js"></script>
+<script src="./pet3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: {{ width }}; aspect-ratio: 280 / 290; font-family: Gabarito, sans-serif">
+<svg viewBox="-20 -50 280 290" width="100%" height="100%" role="img" aria-label="{{ label }}" style="display: block; overflow: visible">
+<ellipse cx="120" cy="230" rx="{{ shW }}" ry="8" fill="#261A3B" opacity="{{ shO }}"></ellipse>
+<g transform="{{ whole }}">
+<g transform="{{ bodyT }}">
+<g display="{{ dragon }}">
+<g transform="{{ wingT }}">
+<path d="M88 160 C62 128 34 118 14 122 C24 134 24 144 20 156 C32 154 40 160 42 172 C54 166 70 170 84 184 Z" fill="{{ wing }}"></path>
+<path d="M152 160 C178 128 206 118 226 122 C216 134 216 144 220 156 C208 154 200 160 198 172 C186 166 170 170 156 184 Z" fill="{{ wingD }}"></path>
+</g>
+<path d="M150 214 C186 226 214 214 212 188 L200 192 L214 164 L232 188 L222 188 C224 226 186 240 150 226 Z" fill="{{ dark }}"></path>
+</g>
+<g display="{{ fox }}" transform="{{ tailT }}">
+<path d="M146 220 C196 232 232 196 214 142 C208 160 190 160 176 174 C162 188 152 202 146 220 Z" fill="{{ dark }}"></path>
+<path d="M214 142 C222 164 220 182 212 196 C206 184 196 178 186 166 C198 160 210 156 214 142 Z" fill="{{ belly }}"></path>
+</g>
+<g display="{{ cat }}" transform="{{ tailT }}">
+<path d="M152 216 C196 226 208 198 198 176 C192 162 204 150 214 158" fill="none" stroke="{{ dark }}" stroke-width="16" stroke-linecap="round"></path>
+</g>
+<circle display="{{ bunny }}" cx="168" cy="204" r="18" fill="{{ dark }}"></circle>
+<path d="M120 128 C158 128 172 172 169 204 C167 222 148 228 120 228 C92 228 73 222 71 204 C68 172 82 128 120 128 Z" fill="{{ body }}"></path>
+<path d="M146 137 C166 156 171 184 169 204 C167 220 152 226 134 227.500 C156 212 160 170 146 137 Z" fill="{{ dark }}"></path>
+<ellipse cx="118" cy="192" rx="30" ry="33" fill="{{ belly }}"></ellipse>
+<g display="{{ dragon }}" fill="none" stroke="{{ bellyD }}" stroke-width="4" stroke-linecap="round"><path d="M97 180 Q118 187 139 180"></path><path d="M94 196 Q118 204 142 196"></path></g>
+<path d="M88 160 C76 172 76 188 88 192 C97 194 100 180 98 168 Z" fill="{{ body }}" stroke="{{ dark }}" stroke-width="2.500"></path>
+<path d="M152 160 C164 172 164 188 152 192 C143 194 140 180 142 168 Z" fill="{{ body }}" stroke="{{ dark }}" stroke-width="2.500"></path>
+<ellipse cx="95" cy="224" rx="20" ry="10" fill="{{ body }}" stroke="{{ dark }}" stroke-width="2.500"></ellipse>
+<ellipse cx="145" cy="224" rx="20" ry="10" fill="{{ body }}" stroke="{{ dark }}" stroke-width="2.500"></ellipse>
+</g>
+<g transform="{{ headT }}">
+<g display="{{ dragon }}">
+<g transform="{{ hornT }}"><path d="M86 62 C74 48 72 32 78 18 C88 30 100 40 106 54 Z" fill="#FFF1C9"></path><path d="M154 62 C166 48 168 32 162 18 C152 30 140 40 134 54 Z" fill="#E9D49A"></path></g>
+<path d="M110 50 L120 28 L130 50 Z" fill="{{ wing }}" stroke="{{ wing }}" stroke-width="5" stroke-linejoin="round"></path>
+<path d="M62 92 L38 80 L46 98 L38 114 L64 110 Z" fill="{{ wing }}" stroke="{{ wing }}" stroke-width="5" stroke-linejoin="round"></path>
+<path d="M178 92 L202 80 L194 98 L202 114 L176 110 Z" fill="{{ wingD }}" stroke="{{ wingD }}" stroke-width="5" stroke-linejoin="round"></path>
+</g>
+<g display="{{ fox }}" stroke-linejoin="round" stroke-width="8">
+<path d="M66 82 L62 20 L108 52 Z" fill="{{ body }}" stroke="{{ body }}"></path><path d="M174 82 L178 20 L132 52 Z" fill="{{ dark }}" stroke="{{ dark }}"></path>
+<path d="M74 66 L72 36 L94 52 Z" fill="#4A2418"></path><path d="M166 66 L168 36 L146 52 Z" fill="#4A2418"></path>
+</g>
+<g display="{{ cat }}" stroke-linejoin="round" stroke-width="10">
+<path d="M66 80 L68 32 L106 54 Z" fill="{{ body }}" stroke="{{ body }}"></path><path d="M174 80 L172 32 L134 54 Z" fill="{{ dark }}" stroke="{{ dark }}"></path>
+<path d="M76 62 L77 44 L92 54 Z" fill="#FFA9BC"></path><path d="M164 62 L163 44 L148 54 Z" fill="#FFA9BC"></path>
+</g>
+<g display="{{ bunny }}" transform="{{ earT }}">
+<path d="M88 64 C66 24 66 -24 84 -30 C104 -32 112 14 110 56 Z" fill="{{ body }}"></path><path d="M152 64 C174 24 174 -24 156 -30 C136 -32 128 14 130 56 Z" fill="{{ dark }}"></path>
+<path d="M92 50 C80 18 80 -12 87 -16 C96 -16 102 18 102 48 Z" fill="#FFB3C1"></path><path d="M148 50 C160 18 160 -12 153 -16 C144 -16 138 18 138 48 Z" fill="#F298AA"></path>
+</g>
+<ellipse cx="120" cy="98" rx="62" ry="52" fill="{{ body }}"></ellipse>
+<path d="M150 52.500 A62 52 0 0 1 140 147.200 A96 80 0 0 0 150 52.500 Z" fill="{{ dark }}"></path>
+<g display="{{ fox }}" fill="{{ belly }}"><path d="M60 106 C74 98 96 102 108 112 C116 118 124 118 132 112 C144 102 166 98 180 106 C172 134 148 150 120 150 C92 150 68 134 60 106 Z"></path></g>
+<g display="{{ cat }}"><path d="M120 48 V66 M104 50 L107 64 M136 50 L133 64" stroke="{{ dark }}" stroke-width="6" stroke-linecap="round" fill="none"></path><ellipse cx="120" cy="122" rx="26" ry="18" fill="{{ belly }}"></ellipse></g>
+<ellipse display="{{ dragon }}" cx="120" cy="124" rx="38" ry="20" fill="{{ snout }}"></ellipse>
+<g fill="{{ blush }}" opacity="{{ blushO }}"><ellipse cx="74" cy="118" rx="10" ry="6.500"></ellipse><ellipse cx="166" cy="118" rx="10" ry="6.500"></ellipse></g>
+<g display="{{ open }}"><ellipse cx="92" cy="98" rx="9" ry="11.500" fill="{{ eye }}"></ellipse><ellipse cx="148" cy="98" rx="9" ry="11.500" fill="{{ eye }}"></ellipse><circle cx="89" cy="93.500" r="3.600" fill="#fff"></circle><circle cx="145" cy="93.500" r="3.600" fill="#fff"></circle></g>
+<g display="{{ happy }}" fill="none" stroke="{{ eye }}" stroke-width="5.500" stroke-linecap="round"><path d="M82 101 Q92 88 102 101"></path><path d="M138 101 Q148 88 158 101"></path></g>
+<g display="{{ blink }}" fill="none" stroke="{{ eye }}" stroke-width="5" stroke-linecap="round"><path d="M83 99 H101"></path><path d="M139 99 H157"></path></g>
+<g display="{{ sad }}" fill="none" stroke="{{ eye }}" stroke-width="5" stroke-linecap="round"><path d="M80 82 L98 76"></path><path d="M160 82 L142 76"></path></g>
+<g display="{{ nose }}"><path d="M113 113 H127 L120 121 Z" fill="{{ noseC }}" stroke="{{ noseC }}" stroke-width="3" stroke-linejoin="round"></path></g>
+<g display="{{ dragon }}" fill="{{ dark }}"><circle cx="110" cy="116" r="3"></circle><circle cx="130" cy="116" r="3"></circle></g>
+<path display="{{ smile }}" d="M108 126 Q114 134 120 126 Q126 134 132 126" fill="none" stroke="#261A3B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+<path display="{{ frown }}" d="M110 134 Q120 126 130 134" fill="none" stroke="#261A3B" stroke-width="4" stroke-linecap="round"></path>
+<path display="{{ happy }}" d="M106 125 H134 Q132 142 120 142 Q108 142 106 125 Z" fill="#8E2140" stroke="#261A3B" stroke-width="3" stroke-linejoin="round"></path>
+</g>
+<g display="{{ scarf }}" transform="{{ scarfT }}"><path d="M150 146 L166 188 L148 192 L138 152 Z" fill="#B92C45"></path><path d="M78 136 Q120 164 162 136 L164 152 Q120 180 76 152 Z" fill="#E2415B"></path></g>
+</g>
+</svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pet": {"editor": "enum", "options": ["dragon", "fox", "cat", "bunny"], "default": "dragon"}, "stage": {"editor": "range", "min": 1, "max": 5, "step": 1, "default": 2}, "mood": {"editor": null}, "fit": {"editor": null}, "width": {"editor": null}, "silhouette": {"editor": null}, "$preview": {"width": 280, "height": 290}}'>
+class Component extends DCLogic {
+state = { shut: false };
+componentDidMount() {
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  this.timer = setInterval(() => {
+    if (mq.matches) return;
+    this.setState({ shut: true });
+    this.reopen = setTimeout(() => this.setState({ shut: false }), 140);
+  }, 3600);
+}
+componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.reopen); }
+renderVals() {
+  const C = {
+    dragon: { body: '#1FA593', dark: '#147E73', belly: '#FFF1C9', bellyD: '#E6CF90', snout: '#4CC0AE', wing: '#F2603F', wingD: '#CC4528', eye: '#261A3B' },
+    fox: { body: '#EE6A2C', dark: '#C64D1A', belly: '#FFF7EC', eye: '#261A3B', noseC: '#261A3B' },
+    cat: { body: '#66548A', dark: '#4A3A6B', belly: '#EFE6FA', eye: '#1B1130', noseC: '#FF8FA6' },
+    bunny: { body: '#FFFFFF', dark: '#DCD3EA', belly: '#FFE6EA', eye: '#261A3B', noseC: '#F2738C' },
+  };
+  const kind = C[this.props.pet] ? this.props.pet : 'dragon';
+  const flat = this.props.silhouette;
+  const c = flat ? null : C[kind];
+  const col = (k) => (flat ? flat : c[k] || c.body);
+  const i = Math.min(5, Math.max(1, Number(this.props.stage ?? 2))) - 1;
+  const fit = this.props.fit ?? true;
+  const b = [0.55, 0.7, 0.85, 1, 1.12][i], h = [1, 1, 1, 0.95, 0.9][i];
+  const t = (fit ? [0.88, 0.95, 1, 1.05, 1.1] : [0.5, 0.66, 0.82, 0.97, 1.15])[i];
+  const g = [0.45, 0.7, 0.9, 1.05, 1.15][i];
+  const mood = this.props.mood ?? 'calm';
+  const on = (x) => (x ? 'inline' : 'none');
+  const about = (x, y, s) => `translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})`;
+  const drop = `translate(0 ${98 * (1 - b)})`;
+  const shut = this.state.shut && mood !== 'happy';
+  return {
+    width: this.props.width ?? '280px',
+    label: `${kind}, growth stage ${i + 1} of 5`,
+    dragon: on(kind === 'dragon'), fox: on(kind === 'fox'), cat: on(kind === 'cat'), bunny: on(kind === 'bunny'),
+    body: col('body'), dark: col('dark'), belly: col('belly'), bellyD: col('bellyD'), snout: col('snout'), wing: col('wing'), wingD: col('wingD'), eye: col('eye'), noseC: col('noseC'),
+    whole: about(120, 228, t), bodyT: about(120, 228, b), headT: `${drop} ${about(120, 150, h)}`,
+    wingT: about(120, 172, g), tailT: about(150, 216, Math.max(0.75, g)), hornT: about(120, 58, 0.55 + g * 0.45), earT: about(120, 60, 0.7 + g * 0.28),
+    scarfT: `${drop}`, scarf: on(i >= 3 && !flat),
+    shW: 66 * t * Math.max(0.8, b), shO: flat ? 0 : 0.16,
+    open: on(!flat && !shut && mood !== 'happy'), blink: on(!flat && shut), happy: on(!flat && mood === 'happy'), sad: on(!flat && mood === 'sad'),
+    blush: flat ? flat : '#FF7D8C', blushO: flat ? 0 : kind === 'dragon' ? 0.95 : 0.6,
+    nose: on(!flat && kind !== 'dragon'), smile: on(!flat && mood === 'calm'), frown: on(!flat && mood === 'sad'),
+  };
+}
+}
+</script>
+</body>
+</html>
