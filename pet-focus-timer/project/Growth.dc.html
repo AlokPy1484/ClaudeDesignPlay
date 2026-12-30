@@ -39,7 +39,7 @@ renderVals() {
   const tall = [99, 144, 196, 245, 302], nx = STAGES[s + 1], meals = this.props.meals ?? { berries: 7, rice: 18, fish: 5, cake: 1 };
   return {
     pet, bg: PETS[pet].bg, stage: s + 1, ghost: Math.min(5, s + 2),
-    headline: `${petName} is ${STAGES[s][0].toLowerCase()}`,
+    headline: `${STAGES[s][0]} ${petName}`,
     sub: nx ? `${hm(nx[1] - total)} of focus until ${nx[0]}` : 'Fully grown',
     marks: STAGES.map((x, i) => ({ name: x[0], hours: x[1] ? x[1] / 60 + 'h' : 'Start', top: 596 - tall[i] * 1.18 - 24 + 'px', o: i <= s ? 1 : 0.62 })),
     meals: ['berries', 'rice', 'fish', 'cake'].map((kind) => ({ kind, n: meals[kind] })), onTab: this.props.onTab ?? (() => {}),
