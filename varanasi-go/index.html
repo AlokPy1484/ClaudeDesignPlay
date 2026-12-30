@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Varanasi Go map</title>
+<meta name="claude:search" content="Interactive 3D map concept of Varanasi in the bright, rounded style of a location-based walking game. A traveller stands on toy-like streets beside the Ganga, with Hindu temples on glowing round bases, lotus stops at the ghats, boats and an orange route on the road. People drag to look around, zoom, tap a temple to walk there, and switch between day, sunrise and evening aarti.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#bfeeea;font-family:"Baloo 2","Nunito",system-ui,sans-serif;color:#1c5a6b}
+#map{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#map:active{cursor:grabbing}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.tag{position:absolute;left:0;top:0;display:grid;justify-items:center;padding:5px 14px 4px;border-radius:18px;background:#fff;box-shadow:0 3px 0 rgba(20,70,90,.22);white-space:nowrap;line-height:1.1;opacity:0;transition:opacity .25s}
+.tag.on{opacity:1}.tag b{font-weight:800;font-size:15px}.tag span{font-weight:700;font-size:13px;color:#4b7785}
+.tag.landmark{border:3px solid var(--c)}.tag.goal{background:#e9590c;border-color:#fff}.tag.goal b,.tag.goal span{color:#fff}
+#looks{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;padding:4px;border-radius:26px;background:rgba(255,255,255,.88)}
+#looks button{all:unset;box-sizing:border-box;min-height:44px;padding:0 16px;display:grid;place-items:center;border-radius:22px;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+#looks button[aria-pressed=true]{background:#14707f;color:#fff}#looks button:focus-visible{outline:3px solid #e9590c}
+#wait{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;font-size:20px}
+</style></head><body>
+<canvas id="map" aria-label="3D map of Varanasi. Drag to look around, tap a temple to walk there."></canvas>
+<div id="tags"></div>
+<div id="looks" role="group" aria-label="Time of day"><button type="button" data-theme-pick="day">Day</button><button type="button" data-theme-pick="sunrise">Sunrise</button><button type="button" data-theme-pick="aarti">Evening aarti</button></div>
+<div id="wait">Building the map…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js"}}</script>
+<script type="module" src="./main.js"></script>
+</body></html>
